@@ -2,6 +2,57 @@ const API_BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api` 
   : '/api';
 
+// In-memory cache & in-flight deduplication for movie images
+const MOVIE_IMAGES_CACHE = new Map();
+const MOVIE_IMAGES_INFLIGHT = new Map();
+const MOVIE_IMAGES_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Fetch movie backdrops, posters, and logos from backend TMDB proxy.
+ * Uses TTL caching and in-flight deduplication to prevent duplicate calls.
+ */
+export async function fetchMovieImages(movieId, { forceRefresh = false } = {}) {
+  const key = movieId ? String(movieId).trim() : '';
+  if (!key || !/^\d+$/.test(key)) {
+    throw new Error('A valid numeric movie ID is required to fetch images');
+  }
+
+  if (!forceRefresh) {
+    const cached = MOVIE_IMAGES_CACHE.get(key);
+    if (cached && Date.now() - cached.timestamp < MOVIE_IMAGES_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = MOVIE_IMAGES_INFLIGHT.get(key);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/movie/${encodeURIComponent(key)}/images`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch movie images');
+      }
+      const data = await res.json();
+      const normalized = {
+        movie_id: data.movie_id ?? Number(key),
+        backdrops: Array.isArray(data.backdrops) ? data.backdrops : [],
+        posters: Array.isArray(data.posters) ? data.posters : [],
+        logos: Array.isArray(data.logos) ? data.logos : [],
+      };
+      MOVIE_IMAGES_CACHE.set(key, { timestamp: Date.now(), data: normalized });
+      return normalized;
+    } finally {
+      MOVIE_IMAGES_INFLIGHT.delete(key);
+    }
+  })();
+
+  MOVIE_IMAGES_INFLIGHT.set(key, request);
+  return request;
+}
+
 /**
  * Fetch suggestions list for autocomplete
  */
