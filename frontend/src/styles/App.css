@@ -602,12 +602,18 @@ figcaption.img:hover {
     margin-top: 10px;
 }
 
+.providers-container h6 {
+    color: var(--text-heading);
+    font-weight: 700;
+    transition: color 0.3s ease;
+}
+
 .provider {
     text-align: center;
-    color: white;
+    color: var(--text-primary);
     text-decoration: none;
     cursor: pointer;
-    transition: transform 0.25s ease, filter 0.25s ease;
+    transition: transform 0.25s ease, filter 0.25s ease, color 0.3s ease;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -634,7 +640,7 @@ figcaption.img:hover {
     border-radius: 12px !important;
     display: block !important;
     margin: 0 auto !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 3px 10px var(--card-shadow);
     transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
@@ -644,14 +650,14 @@ figcaption.img:hover {
 
 .provider p {
     margin: 6px 0 2px 0;
-    color: white;
+    color: var(--text-primary);
     font-size: 13px;
     font-weight: 500;
     transition: color 0.2s ease;
 }
 
 .provider:hover p {
-    color: #ff3344;
+    color: #e50914;
 }
 
 .director-section {
@@ -732,13 +738,46 @@ figcaption.img:hover {
     display: flex;
     align-items: center;
     justify-content: space-around;
-    color: white;
-    background-color: #333333;
+    color: var(--text-primary);
+    background-color: var(--card-bg);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 6px 24px var(--card-shadow);
     padding: 25px 30px;
-    margin: 30px auto;
+    margin: 30px auto 0 auto;
+    width: calc(100% - 40px);
+    max-width: 1360px;
     border-radius: 16px;
     box-sizing: border-box;
     gap: 30px;
+    transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+[data-theme="light"] #streaming-platforms,
+body.light-mode #streaming-platforms {
+    background-color: #f8f9fa;
+    border-color: rgba(0, 0, 0, 0.08);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.07);
+}
+
+[data-theme="dark"] #streaming-platforms,
+body.dark-mode #streaming-platforms {
+    background-color: #1a1a1a;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+#streaming-platforms .movie-video-iframe {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+[data-theme="dark"] #streaming-platforms .movie-video-iframe,
+body.dark-mode #streaming-platforms .movie-video-iframe {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+#budget {
+    color: var(--text-heading);
+    transition: color 0.3s ease;
 }
 
 #video-section {
@@ -761,8 +800,9 @@ figcaption.img:hover {
 }
 
 .vertical-line {
-    border-left: 2px solid rgba(255, 255, 255, 0.4);
+    border-left: 1px solid var(--border-color);
     height: 300px;
+    transition: border-color 0.3s ease;
 }
 
 /* Genres Page styles (4 cards per row on desktop, 2 on mobile) */
@@ -1822,6 +1862,7 @@ body.light-mode .watchlist-card {
     .streaming-platforms-section {
         flex-direction: column !important;
         padding: 20px 12px !important;
+        width: calc(100% - 24px) !important;
         text-align: center !important;
     }
     .streaming-platforms-section .vertical-line {

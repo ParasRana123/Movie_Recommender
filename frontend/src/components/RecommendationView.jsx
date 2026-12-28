@@ -267,7 +267,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         <div id="video-section">
           {teaser && teaser !== 'None' && teaser.includes('embed/') && !teaser.endsWith('embed/') && (
             <div className="teaser movie-video-wrapper">
-              <h3 style={{ color: 'white', marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center' }}>🎥 Watch the Teaser</h3>
+              <h3 style={{ color: headingColor, marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center', transition: 'color 0.3s ease' }}>🎥 Watch the Teaser</h3>
               <iframe
                 className="movie-video-iframe"
                 src={teaser}
@@ -280,7 +280,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
           )}
           {trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/') && (
             <div className="trailer movie-video-wrapper">
-              <h3 style={{ color: 'white', marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center' }}>🎬 Watch the Trailer</h3>
+              <h3 style={{ color: headingColor, marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center', transition: 'color 0.3s ease' }}>🎬 Watch the Trailer</h3>
               <iframe
                 className="movie-video-iframe"
                 src={trailer}
@@ -320,7 +320,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
                 );
               })
             ) : (
-              <p style={{ color: '#aaa', fontSize: '14px' }}>Check local streaming platforms</p>
+              <p style={{ color: subtitleColor, fontSize: '14px' }}>Check local streaming platforms</p>
             )}
           </div>
 
@@ -500,7 +500,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
         {reviews && reviews.length > 0 ? (
           <div className="reviews-table-wrapper" style={{ margin: 0, padding: 0 }}>
-            
+
             {/* Desktop / Tablet Reviews Table */}
             <div className="table-responsive reviews-desktop-table" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
               <table className="table table-bordered table-custom" bordercolor="white" style={{ color: 'white', minWidth: '650px', borderRadius: '12px', overflow: 'hidden' }}>
