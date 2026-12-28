@@ -342,7 +342,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
       {/* 3. Movie Backdrops & Image Gallery */}
       {movie_id && (
-        <MovieImageGallery movieId={movie_id} movieTitle={title} />
+        <MovieImageGallery key={movie_id} movieId={movie_id} movieTitle={title} />
       )}
 
       {/* 4. Cast Modal Popup */}

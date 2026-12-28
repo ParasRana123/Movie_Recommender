@@ -67,21 +67,10 @@ export default function MovieImageGallery({ movieId, movieTitle = '' }) {
     [movieId]
   );
 
-  // Reset state and fetch whenever movieId changes
+  // Fetch images for the mounted movieId (parent keys this component by movieId)
   useEffect(() => {
+    if (!movieId) return undefined;
     let cancelled = false;
-    setActiveCategory('all');
-    setLightboxIndex(null);
-
-    if (!movieId) {
-      setLoading(false);
-      setError('');
-      setImagesData({ backdrops: [], posters: [], logos: [] });
-      return undefined;
-    }
-
-    setLoading(true);
-    setError('');
 
     fetchMovieImages(movieId)
       .then((data) => {
