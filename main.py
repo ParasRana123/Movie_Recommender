@@ -902,6 +902,90 @@ def api_recommend():
 
     return jsonify(full_data)
 
+IMAGES_CACHE = {}
+
+def fetch_movie_images(movie_id):
+    """Fetch backdrops, posters, and logos for a movie from TMDB with 30-min caching."""
+    import time
+    now = time.time()
+    cache_key = int(movie_id)
+    cached = IMAGES_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 1800):
+        return cached["data"], 200
+
+    try:
+        url = (
+            f"{TMDB_BASE_URL}/movie/{cache_key}/images"
+            f"?api_key={TMDB_API_KEY}&include_image_language=en,null"
+        )
+        r = http_session.get(url, timeout=6)
+        if r.status_code == 404:
+            return {"error": f"Images not found for movie ID {cache_key}"}, 404
+        if r.status_code != 200:
+            logging.error(f"TMDB images request failed for {cache_key}: {r.status_code}")
+            return {"error": "Failed to fetch images from TMDB"}, 502
+
+        raw = r.json() or {}
+
+        def format_images(items, thumb_size, img_type, limit):
+            valid = [img for img in (items or []) if img.get("file_path")]
+            valid.sort(
+                key=lambda x: (
+                    float(x.get("vote_average") or 0),
+                    int(x.get("vote_count") or 0),
+                    int(x.get("width") or 0),
+                ),
+                reverse=True,
+            )
+            seen = set()
+            formatted = []
+            for img in valid:
+                fp = img["file_path"]
+                if fp in seen:
+                    continue
+                seen.add(fp)
+                formatted.append({
+                    "file_path": fp,
+                    "thumbnail": f"https://image.tmdb.org/t/p/{thumb_size}{fp}",
+                    "full": f"https://image.tmdb.org/t/p/original{fp}",
+                    "width": int(img.get("width") or 0),
+                    "height": int(img.get("height") or 0),
+                    "aspect_ratio": round(float(img.get("aspect_ratio") or 0), 3),
+                    "vote_average": round(float(img.get("vote_average") or 0), 1),
+                    "vote_count": int(img.get("vote_count") or 0),
+                    "type": img_type,
+                })
+                if len(formatted) >= limit:
+                    break
+            return formatted
+
+        backdrops = format_images(raw.get("backdrops"), "w780", "backdrop", 24)
+        posters = format_images(raw.get("posters"), "w500", "poster", 24)
+        logos = format_images(raw.get("logos"), "w500", "logo", 12)
+
+        payload = {
+            "movie_id": cache_key,
+            "backdrops": backdrops,
+            "posters": posters,
+            "logos": logos,
+            "total": len(backdrops) + len(posters) + len(logos),
+        }
+        if len(IMAGES_CACHE) > 250:
+            oldest_key = min(IMAGES_CACHE, key=lambda k: IMAGES_CACHE[k]["timestamp"])
+            IMAGES_CACHE.pop(oldest_key, None)
+        IMAGES_CACHE[cache_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching movie images for {cache_key}: {e}")
+        return {"error": "Unable to retrieve movie images right now"}, 502
+
+@app.route('/api/movie/<int:movie_id>/images', methods=['GET', 'OPTIONS'])
+def api_movie_images(movie_id):
+    if request.method == 'OPTIONS':
+        return jsonify({"status": "ok"}), 200
+    payload, status_code = fetch_movie_images(movie_id)
+    return jsonify(payload), status_code
+
 @app.route('/api/movie/<path:movie_title>', methods=['GET', 'OPTIONS'])
 def api_movie_details(movie_title):
     if request.method == 'OPTIONS':
