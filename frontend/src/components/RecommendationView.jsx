@@ -262,83 +262,97 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
       </div>
 
-      {/* 2. Streaming Platforms & Video Section */}
-      <div id="streaming-platforms" className="streaming-platforms-section">
-        <div id="video-section">
-          {teaser && teaser !== 'None' && teaser.includes('embed/') && !teaser.endsWith('embed/') && (
-            <div className="teaser movie-video-wrapper">
-              <h3 style={{ color: headingColor, marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center', transition: 'color 0.3s ease' }}>🎥 Watch the Teaser</h3>
-              <iframe
-                className="movie-video-iframe"
-                src={teaser}
-                title={`${title} Teaser`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-                loading="lazy"
-              />
-            </div>
-          )}
-          {trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/') && (
-            <div className="trailer movie-video-wrapper">
-              <h3 style={{ color: headingColor, marginTop: '20px', marginBottom: '12px', fontSize: '18px', fontWeight: 'bold', textAlign: 'center', transition: 'color 0.3s ease' }}>🎬 Watch the Trailer</h3>
-              <iframe
-                className="movie-video-iframe"
-                src={trailer}
-                title={`${title} Trailer`}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                allowFullScreen
-                loading="lazy"
-              />
-            </div>
-          )}
+      {/* 2. Trailers & Streaming Platforms Section */}
+      <section className="section-container streaming-section-outer">
+        <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
+          <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span style={{ color: '#e50914', fontSize: '28px', fontWeight: 'bold' }}>|</span> Trailers &amp; Streaming
+          </h3>
         </div>
 
-        <div className="vertical-line" />
-
-        <div className="providers-container">
-          <h6>Streaming on:</h6>
-          <div className="streaming_platform">
-            {streaming_availability && streaming_availability.length > 0 ? (
-              streaming_availability.map((rawProv, i) => {
-                const provName = Array.isArray(rawProv) ? rawProv[0] : (rawProv?.provider_name || 'Watch Online');
-                const logoUrl = Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || 'https://via.placeholder.com/60?text=Stream');
-                const watchUrl = Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '');
-                const targetUrl = getStreamingRedirectUrl(provName, title, watchUrl);
-
-                return (
-                  <a
-                    key={i}
-                    href={targetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="provider"
-                    title={`Watch "${title}" on ${provName}`}
-                  >
-                    <img src={logoUrl} alt={provName} className="provider-logo" />
-                    <p>{provName}</p>
-                  </a>
-                );
-              })
-            ) : (
-              <p style={{ color: subtitleColor, fontSize: '14px' }}>Check local streaming platforms</p>
+        <div id="streaming-platforms" className="streaming-platforms-section">
+          <div id="video-section">
+            {teaser && teaser !== 'None' && teaser.includes('embed/') && !teaser.endsWith('embed/') && (
+              <div className="teaser movie-video-wrapper">
+                <h4 className="video-label" style={{ color: headingColor }}>🎥 Watch the Teaser</h4>
+                <iframe
+                  className="movie-video-iframe"
+                  src={teaser}
+                  title={`${title} Teaser`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
+            )}
+            {trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/') && (
+              <div className="trailer movie-video-wrapper">
+                <h4 className="video-label" style={{ color: headingColor }}>🎬 Watch the Trailer</h4>
+                <iframe
+                  className="movie-video-iframe"
+                  src={trailer}
+                  title={`${title} Trailer`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
             )}
           </div>
 
-          {budget && budget !== 'N/A' && (
-            <h6 id="budget" style={{ zIndex: 3 }}>BUDGET: $&nbsp;{budget}</h6>
-          )}
+          <div className="vertical-line" />
 
-          {revenue && revenue !== 'N/A' && (
-            <h6 id="budget" style={{ zIndex: 3 }}>REVENUE: $&nbsp;{revenue}</h6>
-          )}
+          <div className="providers-container">
+            <h6 className="streaming-heading">Streaming on:</h6>
+            <div className="streaming_platform">
+              {streaming_availability && streaming_availability.length > 0 ? (
+                streaming_availability.map((rawProv, i) => {
+                  const provName = Array.isArray(rawProv) ? rawProv[0] : (rawProv?.provider_name || 'Watch Online');
+                  const logoUrl = Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || 'https://via.placeholder.com/60?text=Stream');
+                  const watchUrl = Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '');
+                  const targetUrl = getStreamingRedirectUrl(provName, title, watchUrl);
 
-          {original_language && (
-            <h6 id="budget" style={{ zIndex: 3 }}>ORIGINAL LANGUAGE: &nbsp;{original_language}</h6>
-          )}
+                  return (
+                    <a
+                      key={i}
+                      href={targetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="provider"
+                      title={`Watch "${title}" on ${provName}`}
+                    >
+                      <img src={logoUrl} alt={provName} className="provider-logo" />
+                      <p>{provName}</p>
+                    </a>
+                  );
+                })
+              ) : (
+                <p style={{ color: subtitleColor, fontSize: '14px', margin: 0 }}>Check local streaming platforms</p>
+              )}
+            </div>
+
+            <div className="streaming-meta-list">
+              {budget && budget !== 'N/A' && (
+                <h6 id="budget" className="streaming-meta-item">
+                  <span className="streaming-meta-label">BUDGET:</span> $&nbsp;{budget}
+                </h6>
+              )}
+
+              {revenue && revenue !== 'N/A' && (
+                <h6 id="budget" className="streaming-meta-item">
+                  <span className="streaming-meta-label">REVENUE:</span> $&nbsp;{revenue}
+                </h6>
+              )}
+
+              {original_language && (
+                <h6 id="budget" className="streaming-meta-item">
+                  <span className="streaming-meta-label">ORIGINAL LANGUAGE:</span> &nbsp;{original_language}
+                </h6>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-
-      <br />
+      </section>
 
       {/* 3. Movie Backdrops & Image Gallery */}
       {movie_id && (
