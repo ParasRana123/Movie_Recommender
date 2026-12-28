@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
+import MovieImageGallery from './MovieImageGallery';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -15,6 +16,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   if (!movieData) return null;
 
   const {
+    movie_id,
     title,
     poster,
     backdrop,
@@ -338,7 +340,12 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
       <br />
 
-      {/* 3. Cast Modal Popup */}
+      {/* 3. Movie Backdrops & Image Gallery */}
+      {movie_id && (
+        <MovieImageGallery movieId={movie_id} movieTitle={title} />
+      )}
+
+      {/* 4. Cast Modal Popup */}
       {selectedCastModal && (
         <div className="modal-overlay-custom" onClick={() => setSelectedCastModal(null)}>
           <div className="modal-content-custom" onClick={(e) => e.stopPropagation()}>
