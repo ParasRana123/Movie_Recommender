@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight, X, ExternalLink } from 'lucide-react';
 
 const TYPE_LABELS = {
@@ -7,6 +7,8 @@ const TYPE_LABELS = {
   logo: 'Logo',
 };
 
+const SWIPE_THRESHOLD_PX = 50;
+
 export default function ImageLightbox({
   images = [],
   currentIndex = 0,
@@ -14,12 +16,18 @@ export default function ImageLightbox({
   onClose,
   onChangeIndex,
 }) {
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const [imageError, setImageError] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState('');
+  const [errorSrc, setErrorSrc] = useState('');
+  const touchStartXRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   const total = images.length;
   const safeIndex = total > 0 ? ((currentIndex % total) + total) % total : 0;
   const currentImage = images[safeIndex];
+  const currentSrc = currentImage?.full || '';
+  const imageLoaded = Boolean(currentSrc && loadedSrc === currentSrc);
+  const imageError = Boolean(currentSrc && errorSrc === currentSrc);
 
   const handlePrev = useCallback(() => {
     if (total <= 1) return;
@@ -31,11 +39,17 @@ export default function ImageLightbox({
     onChangeIndex((safeIndex + 1) % total);
   }, [onChangeIndex, safeIndex, total]);
 
-  // Reset per-image load status when switching images
+  // Save & restore focus around lightbox open/close
   useEffect(() => {
-    setImageLoaded(false);
-    setImageError(false);
-  }, [safeIndex, currentImage?.full]);
+    previousFocusRef.current = document.activeElement;
+    closeBtnRef.current?.focus();
+    return () => {
+      const prev = previousFocusRef.current;
+      if (prev && typeof prev.focus === 'function') {
+        prev.focus();
+      }
+    };
+  }, []);
 
   // Preload adjacent high-resolution images for smooth navigation
   useEffect(() => {
@@ -91,6 +105,27 @@ export default function ImageLightbox({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose, handlePrev, handleNext]);
 
+  const handleTouchStart = (e) => {
+    if (e.touches && e.touches.length === 1) {
+      touchStartXRef.current = e.touches[0].clientX;
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartXRef.current === null || !e.changedTouches || !e.changedTouches.length) {
+      return;
+    }
+    const deltaX = e.changedTouches[0].clientX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(deltaX) >= SWIPE_THRESHOLD_PX) {
+      if (deltaX > 0) {
+        handlePrev();
+      } else {
+        handleNext();
+      }
+    }
+  };
+
   if (!currentImage) return null;
 
   const typeLabel = TYPE_LABELS[currentImage.type] || 'Image';
@@ -103,6 +138,8 @@ export default function ImageLightbox({
       aria-modal="true"
       aria-label={`${movieTitle} ${typeLabel} viewer`}
       onClick={onClose}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
       {/* Top Bar */}
       <div className="lightbox-topbar" onClick={(e) => e.stopPropagation()}>
@@ -124,6 +161,7 @@ export default function ImageLightbox({
             </a>
           )}
           <button
+            ref={closeBtnRef}
             type="button"
             className="lightbox-icon-btn lightbox-close-btn"
             onClick={onClose}
@@ -173,8 +211,8 @@ export default function ImageLightbox({
               imageLoaded ? 'is-loaded' : ''
             }`}
             onClick={(e) => e.stopPropagation()}
-            onLoad={() => setImageLoaded(true)}
-            onError={() => setImageError(true)}
+            onLoad={() => setLoadedSrc(currentSrc)}
+            onError={() => setErrorSrc(currentSrc)}
             draggable={false}
           />
         )}
