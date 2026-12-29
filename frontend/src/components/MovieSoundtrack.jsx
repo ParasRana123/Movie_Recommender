@@ -402,7 +402,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
                   ) : (
                     <>
                       <ChevronDown size={16} />
-                      <span>Show More ({remainingTracks} more)</span>
+                      <span>Show More ({remainingTracks})</span>
                     </>
                   )}
                 </button>
