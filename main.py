@@ -1419,6 +1419,279 @@ def api_movie_franchise(movie_id):
     payload, status_code = fetch_movie_franchise(movie_id, collection_id=col_id)
     return jsonify(payload), status_code
 
+SOUNDTRACK_CACHE = {}
+ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
+ITUNES_LOOKUP_URL = "https://itunes.apple.com/lookup"
+INVALID_ALBUM_TERMS = (
+    "fan made",
+    "fan-made",
+    "karaoke",
+    "tribute",
+    "lullaby",
+    "8-bit",
+    "music box",
+    "piano cover",
+    "guitar cover",
+    "instrumental cover",
+    "unofficial",
+    "parody",
+)
+
+def _norm_soundtrack_text(text):
+    import re
+    s = str(text or "").lower()
+    s = re.sub(r"[^a-z0-9\s]", " ", s)
+    return " ".join(s.split())
+
+def _extract_year(val):
+    import re
+    m = re.match(r"^(\d{4})", str(val or "").strip())
+    return int(m.group(1)) if m else None
+
+def _score_soundtrack_album(album, query_title, query_year):
+    """Score an iTunes album candidate strictly by title, year, and soundtrack cues."""
+    name_raw = str(album.get("collectionName") or "").strip()
+    artist_raw = str(album.get("artistName") or "").strip()
+    track_count = int(album.get("trackCount") or 0)
+    if not name_raw or track_count < 2:
+        return -1
+
+    name_lower = name_raw.lower()
+    artist_lower = artist_raw.lower()
+    if any(bad in name_lower or bad in artist_lower for bad in INVALID_ALBUM_TERMS):
+        return -1
+
+    norm_q = _norm_soundtrack_text(query_title)
+    norm_a = _norm_soundtrack_text(name_raw)
+    if not norm_q or not norm_a:
+        return -1
+
+    q_tokens = set(norm_q.split())
+    a_tokens = set(norm_a.split())
+    overlap = len(q_tokens & a_tokens) / max(1, len(q_tokens))
+
+    score = 0.0
+    if norm_q in norm_a:
+        score += 42.0
+    elif overlap >= 0.75:
+        score += 28.0 * overlap
+    else:
+        return -1
+
+    if "original motion picture soundtrack" in name_lower or "original motion picture score" in name_lower:
+        score += 32.0
+    elif "original soundtrack" in name_lower or "from the motion picture" in name_lower or "motion picture" in name_lower:
+        score += 22.0
+    elif "soundtrack" in name_lower or "score" in name_lower or " ost" in f" {name_lower}":
+        score += 14.0
+    else:
+        score -= 18.0
+
+    album_year = _extract_year(album.get("releaseDate"))
+    if query_year and album_year:
+        diff = abs(album_year - query_year)
+        if diff == 0:
+            score += 35.0
+        elif diff == 1:
+            score += 22.0
+        elif diff == 2:
+            score += 6.0
+        else:
+            score -= 40.0
+
+    score += min(track_count, 30) * 0.35
+    return score
+
+def _lookup_wikidata_spotify_album(movie_id):
+    """Return a verified Spotify album URL from Wikidata (P4947 -> P406 -> P2205) if available."""
+    sparql = f"""
+    SELECT ?spotifyAlbum WHERE {{
+      ?film wdt:P4947 "{int(movie_id)}" .
+      ?film wdt:P406 ?album .
+      ?album wdt:P2205 ?spotifyAlbum .
+    }} LIMIT 1
+    """
+    try:
+        r = http_session.get(
+            WIKIDATA_SPARQL_URL,
+            params={"query": sparql, "format": "json"},
+            headers={
+                "User-Agent": "MovieRecommenderApp/1.0 (https://github.com/ParasRana123/Movie_Recommender)",
+                "Accept": "application/sparql-results+json",
+            },
+            timeout=3,
+        )
+        if r.status_code == 200:
+            bindings = (r.json() or {}).get("results", {}).get("bindings", [])
+            if bindings:
+                sp_id = str(bindings[0].get("spotifyAlbum", {}).get("value") or "").strip()
+                if sp_id and sp_id.isalnum():
+                    return f"https://open.spotify.com/album/{sp_id}"
+    except Exception as e:
+        logging.warning(f"Wikidata Spotify lookup skipped for {movie_id}: {e}")
+    return None
+
+def _format_duration(ms):
+    try:
+        total_sec = int(ms) // 1000
+        if total_sec <= 0:
+            return None
+        mins, secs = divmod(total_sec, 60)
+        return f"{mins}:{secs:02d}"
+    except (TypeError, ValueError):
+        return None
+
+def fetch_movie_soundtrack(movie_id, title=None, release_year=None):
+    """
+    Fetch real movie soundtrack metadata, artwork, tracklist, and 30s previews
+    from the keyless iTunes Search/Lookup API (strictly matched by title + year),
+    plus verified Spotify album links from Wikidata when available.
+    """
+    import time
+    now = time.time()
+    mid = int(movie_id)
+    cached = SOUNDTRACK_CACHE.get(mid)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"], 200
+
+    try:
+        query_title = (title or "").strip()
+        query_year = _extract_year(release_year)
+
+        if not query_title:
+            r_movie = http_session.get(
+                f"{TMDB_BASE_URL}/movie/{mid}?api_key={TMDB_API_KEY}",
+                timeout=5,
+            )
+            if r_movie.status_code == 404:
+                return {"error": f"Movie ID {mid} not found"}, 404
+            if r_movie.status_code != 200:
+                return {"error": "Failed to resolve movie details for soundtrack lookup"}, 502
+            m_data = r_movie.json() or {}
+            query_title = (m_data.get("title") or m_data.get("original_title") or "").strip()
+            query_year = _extract_year(m_data.get("release_date"))
+
+        if not query_title:
+            payload = {"has_soundtrack": False, "movie_id": mid, "soundtrack": None}
+            _bounded_cache_set(SOUNDTRACK_CACHE, mid, payload, max_size=250)
+            return payload, 200
+
+        candidates = []
+        seen_cids = set()
+        search_terms = [f"{query_title} soundtrack"]
+        if query_year:
+            search_terms.append(f"{query_title} original motion picture soundtrack")
+
+        for term in search_terms:
+            try:
+                r = http_session.get(
+                    ITUNES_SEARCH_URL,
+                    params={
+                        "term": term,
+                        "media": "music",
+                        "entity": "album",
+                        "limit": 10,
+                    },
+                    timeout=5,
+                )
+                if r.status_code == 200:
+                    for item in (r.json() or {}).get("results", []):
+                        cid = item.get("collectionId")
+                        if cid and cid not in seen_cids:
+                            seen_cids.add(cid)
+                            candidates.append(item)
+            except Exception as e:
+                logging.warning(f"iTunes soundtrack search error for '{term}': {e}")
+
+        best_album = None
+        best_score = -1.0
+        for alb in candidates:
+            sc = _score_soundtrack_album(alb, query_title, query_year)
+            if sc > best_score:
+                best_score = sc
+                best_album = alb
+
+        if not best_album or best_score < 50:
+            payload = {"has_soundtrack": False, "movie_id": mid, "soundtrack": None}
+            _bounded_cache_set(SOUNDTRACK_CACHE, mid, payload, max_size=250)
+            return payload, 200
+
+        collection_id = best_album.get("collectionId")
+        album_title = best_album.get("collectionName") or f"{query_title} Soundtrack"
+        album_artist = best_album.get("artistName") or "Various Artists"
+        album_year = _extract_year(best_album.get("releaseDate"))
+        art_raw = best_album.get("artworkUrl100") or ""
+        artwork = art_raw.replace("100x100bb", "600x600bb") if art_raw else None
+        apple_music_url = best_album.get("collectionViewUrl") or None
+        track_count = int(best_album.get("trackCount") or 0)
+
+        tracks = []
+        if collection_id:
+            try:
+                r_lk = http_session.get(
+                    ITUNES_LOOKUP_URL,
+                    params={"id": collection_id, "entity": "song"},
+                    timeout=5,
+                )
+                if r_lk.status_code == 200:
+                    for row in (r_lk.json() or {}).get("results", []):
+                        if row.get("wrapperType") != "track":
+                            continue
+                        t_name = str(row.get("trackName") or "").strip()
+                        if not t_name:
+                            continue
+                        duration_ms = row.get("trackTimeMillis")
+                        tracks.append({
+                            "track_number": int(row.get("trackNumber") or (len(tracks) + 1)),
+                            "title": t_name,
+                            "artist": str(row.get("artistName") or album_artist).strip(),
+                            "duration_ms": int(duration_ms) if duration_ms else None,
+                            "duration": _format_duration(duration_ms),
+                            "preview_url": row.get("previewUrl") or None,
+                            "track_url": row.get("trackViewUrl") or None,
+                        })
+            except Exception as e:
+                logging.warning(f"iTunes track lookup failed for collection {collection_id}: {e}")
+
+        if tracks:
+            tracks.sort(key=lambda t: t["track_number"])
+            if track_count < len(tracks):
+                track_count = len(tracks)
+
+        spotify_direct_url = _lookup_wikidata_spotify_album(mid)
+        spotify_search_url = f"https://open.spotify.com/search/{requests.utils.quote(album_title)}"
+
+        payload = {
+            "has_soundtrack": True,
+            "movie_id": mid,
+            "soundtrack": {
+                "title": album_title,
+                "artist": album_artist,
+                "release_year": album_year,
+                "artwork": artwork,
+                "track_count": track_count,
+                "source": "itunes",
+                "apple_music_url": apple_music_url,
+                "spotify_url": spotify_direct_url or spotify_search_url,
+                "spotify_is_direct": bool(spotify_direct_url),
+                "tracks": tracks,
+            },
+        }
+        _bounded_cache_set(SOUNDTRACK_CACHE, mid, payload, max_size=250)
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching soundtrack for movie {mid}: {e}")
+        return {"error": "Unable to retrieve soundtrack information right now"}, 502
+
+@app.route('/api/movie/<int:movie_id>/soundtrack', methods=['GET', 'OPTIONS'])
+def api_movie_soundtrack(movie_id):
+    if request.method == 'OPTIONS':
+        return jsonify({"status": "ok"}), 200
+    title = request.args.get('title')
+    year = request.args.get('year')
+    payload, status_code = fetch_movie_soundtrack(movie_id, title=title, release_year=year)
+    return jsonify(payload), status_code
+
 @app.route('/api/movie/<path:movie_title>', methods=['GET', 'OPTIONS'])
 def api_movie_details(movie_title):
     if request.method == 'OPTIONS':
