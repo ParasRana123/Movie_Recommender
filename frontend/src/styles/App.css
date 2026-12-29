@@ -3721,19 +3721,59 @@ body.dark-mode .movie-hero-overlay-bottom {
 }
 
 .movie-hero-poster-wrap {
+    position: relative;
     flex: 0 0 272px;
     width: 272px;
+    aspect-ratio: 2 / 3;
+    border-radius: 14px;
+    overflow: hidden;
+    border: none;
+    background-color: #111116;
+    box-shadow:
+        0 26px 60px rgba(0, 0, 0, 0.72),
+        0 8px 22px rgba(0, 0, 0, 0.45);
+}
+
+.movie-hero-poster-wrap::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top,
+        rgba(8, 8, 12, 0.72) 0%,
+        rgba(8, 8, 12, 0.22) 30%,
+        transparent 62%
+    );
+    pointer-events: none;
+    z-index: 2;
 }
 
 .movie-hero-poster {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    aspect-ratio: 2 / 3;
+    height: 100%;
     object-fit: cover;
-    border-radius: 16px;
+    object-position: center 22%;
     display: block;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 22px 52px rgba(0, 0, 0, 0.68);
-    background-color: #161616;
+    border: none;
+    border-radius: 14px;
+}
+
+.movie-hero-poster-base {
+    filter: brightness(0.75);
+    z-index: 0;
+}
+
+.movie-hero-still-fg {
+    z-index: 1;
+    opacity: 0;
+    filter: brightness(0.92) contrast(1.04) saturate(1.06);
+    transition: opacity 0.45s ease;
+}
+
+.movie-hero-still-fg.is-loaded {
+    opacity: 1;
 }
 
 .movie-hero-details#details {
