@@ -128,7 +128,6 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
 
   const visibleTracks = showAllTracks ? tracks : tracks.slice(0, INITIAL_VISIBLE_TRACKS);
   const hasMoreTracks = tracks.length > INITIAL_VISIBLE_TRACKS;
-  const remainingTracks = Math.max(0, tracks.length - INITIAL_VISIBLE_TRACKS);
 
   const hasValidSpotify = isSafeHttpUrl(soundtrack?.spotify_url);
   const hasValidApple = isSafeHttpUrl(soundtrack?.apple_music_url);
@@ -308,7 +307,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
                     ) : (
                       <>
                         <ChevronDown size={15} />
-                        <span>View All Tracks ({remainingTracks} more)</span>
+                        <span>View All Tracks ({tracks.length})</span>
                       </>
                     )}
                   </button>
