@@ -4416,64 +4416,6 @@ body.dark-mode .soundtrack-track-row:hover {
     background: rgba(29, 185, 84, 0.08);
 }
 
-/* Shimmer Skeleton */
-.soundtrack-skeleton-album {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.soundtrack-skeleton-art {
-    width: 100%;
-    aspect-ratio: 1 / 1;
-    border-radius: 14px;
-    background: linear-gradient(90deg, rgba(150, 150, 150, 0.14) 25%, rgba(150, 150, 150, 0.26) 50%, rgba(150, 150, 150, 0.14) 75%);
-    background-size: 200% 100%;
-    animation: gallery-shimmer 1.4s ease-in-out infinite;
-}
-
-.soundtrack-skeleton-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.soundtrack-skeleton-line {
-    height: 14px;
-    border-radius: 6px;
-    background: linear-gradient(90deg, rgba(150, 150, 150, 0.14) 25%, rgba(150, 150, 150, 0.26) 50%, rgba(150, 150, 150, 0.14) 75%);
-    background-size: 200% 100%;
-    animation: gallery-shimmer 1.4s ease-in-out infinite;
-}
-
-.soundtrack-skeleton-line.wide { width: 85%; height: 20px; }
-.soundtrack-skeleton-line.medium { width: 65%; }
-.soundtrack-skeleton-line.short { width: 45%; }
-
-.soundtrack-skeleton-tracks {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.soundtrack-skeleton-row {
-    height: 50px;
-    border-radius: 10px;
-    background: linear-gradient(90deg, rgba(150, 150, 150, 0.14) 25%, rgba(150, 150, 150, 0.26) 50%, rgba(150, 150, 150, 0.14) 75%);
-    background-size: 200% 100%;
-    animation: gallery-shimmer 1.4s ease-in-out infinite;
-}
-
-[data-theme="dark"] .soundtrack-skeleton-art,
-[data-theme="dark"] .soundtrack-skeleton-line,
-[data-theme="dark"] .soundtrack-skeleton-row,
-body.dark-mode .soundtrack-skeleton-art,
-body.dark-mode .soundtrack-skeleton-line,
-body.dark-mode .soundtrack-skeleton-row {
-    background: linear-gradient(90deg, #1e1e1e 25%, #2c2c2c 50%, #1e1e1e 75%);
-    background-size: 200% 100%;
-}
-
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
     .soundtrack-shell {
