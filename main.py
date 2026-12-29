@@ -988,6 +988,421 @@ def api_movie_images(movie_id):
     payload, status_code = fetch_movie_images(movie_id)
     return jsonify(payload), status_code
 
+FRANCHISE_CACHE = {}
+COLLECTION_CACHE = {}
+CHRONOLOGY_CACHE = {}
+WIKIDATA_SPARQL_URL = "https://query.wikidata.org/sparql"
+UNIVERSE_KEYWORD_PATTERNS = (
+    "cinematic universe",
+    "extended universe",
+    "shared universe",
+    "film universe",
+)
+
+def _bounded_cache_set(cache, key, data, max_size=200):
+    import time
+    if len(cache) >= max_size:
+        oldest_key = min(cache, key=lambda k: cache[k]["timestamp"])
+        cache.pop(oldest_key, None)
+    cache[key] = {"timestamp": time.time(), "data": data}
+
+def _parse_numeric_ordinal(val):
+    if val is None:
+        return None
+    s = str(val).strip()
+    try:
+        return float(s)
+    except (ValueError, TypeError):
+        return None
+
+def resolve_wikidata_chronology(movies):
+    """
+    Dynamically query Wikidata (P4947 = TMDB movie ID) for in-universe series
+    ordinals (P179/P1545) or narrative sequence edges (P155/P156).
+
+    Never fabricates chronological positions: returns verified order only when
+    Wikidata actually provides usable ordering metadata, otherwise returns a
+    transparent release-date fallback signal.
+    """
+    import heapq
+    import time
+
+    tmdb_ids = sorted({int(m["id"]) for m in movies if m.get("id")})
+    if len(tmdb_ids) < 2:
+        return None, "release_date_fallback", False
+
+    cache_key = tuple(tmdb_ids)
+    cached = CHRONOLOGY_CACHE.get(cache_key)
+    if cached and (time.time() - cached["timestamp"] < 21600):
+        return cached["data"]
+
+    id_set = set(tmdb_ids)
+    values_clause = " ".join(f'"{tid}"' for tid in tmdb_ids)
+    sparql = f"""
+    SELECT ?tmdbId ?series ?ordinal ?prevTmdb ?nextTmdb WHERE {{
+      VALUES ?tmdbId {{ {values_clause} }}
+      ?film wdt:P4947 ?tmdbId .
+      OPTIONAL {{
+        ?film p:P179 ?stmt .
+        ?stmt ps:P179 ?series .
+        OPTIONAL {{ ?stmt pq:P1545 ?ordinal . }}
+      }}
+      OPTIONAL {{
+        ?film wdt:P155 ?prevFilm .
+        ?prevFilm wdt:P4947 ?prevTmdb .
+      }}
+      OPTIONAL {{
+        ?film wdt:P156 ?nextFilm .
+        ?nextFilm wdt:P4947 ?nextTmdb .
+      }}
+    }}
+    """
+
+    try:
+        resp = http_session.get(
+            WIKIDATA_SPARQL_URL,
+            params={"query": sparql, "format": "json"},
+            headers={
+                "User-Agent": "MovieRecommenderApp/1.0 (https://github.com/ParasRana123/Movie_Recommender)",
+                "Accept": "application/sparql-results+json",
+            },
+            timeout=4,
+        )
+        if resp.status_code != 200:
+            logging.warning(f"Wikidata chronology lookup returned {resp.status_code}")
+            result = (None, "release_date_fallback", False)
+            _bounded_cache_set(CHRONOLOGY_CACHE, cache_key, result, max_size=100)
+            return result
+
+        bindings = (resp.json() or {}).get("results", {}).get("bindings", [])
+    except Exception as e:
+        logging.warning(f"Wikidata chronology lookup unavailable: {e}")
+        result = (None, "release_date_fallback", False)
+        _bounded_cache_set(CHRONOLOGY_CACHE, cache_key, result, max_size=100)
+        return result
+
+    series_ordinals = {}
+    edges = set()
+
+    for b in bindings:
+        raw_tid = b.get("tmdbId", {}).get("value")
+        try:
+            tid = int(raw_tid)
+        except (TypeError, ValueError):
+            continue
+        if tid not in id_set:
+            continue
+
+        series_uri = b.get("series", {}).get("value")
+        raw_ord = b.get("ordinal", {}).get("value")
+        num_ord = _parse_numeric_ordinal(raw_ord)
+        if series_uri and num_ord is not None:
+            series_map = series_ordinals.setdefault(series_uri, {})
+            if tid not in series_map or num_ord < series_map[tid]:
+                series_map[tid] = num_ord
+
+        raw_prev = b.get("prevTmdb", {}).get("value")
+        if raw_prev:
+            try:
+                prev_id = int(raw_prev)
+                if prev_id in id_set and prev_id != tid:
+                    edges.add((prev_id, tid))
+            except (TypeError, ValueError):
+                pass
+
+        raw_next = b.get("nextTmdb", {}).get("value")
+        if raw_next:
+            try:
+                next_id = int(raw_next)
+                if next_id in id_set and next_id != tid:
+                    edges.add((tid, next_id))
+            except (TypeError, ValueError):
+                pass
+
+    by_id = {int(m["id"]): m for m in movies}
+    rel_key = lambda mid: (by_id[mid].get("release_date") or "9999-99-99", mid)
+
+    best_series = None
+    best_coverage = 0
+    for uri, ord_map in series_ordinals.items():
+        if len(ord_map) > best_coverage:
+            best_coverage = len(ord_map)
+            best_series = ord_map
+
+    min_required = max(2, (len(tmdb_ids) + 1) // 2)
+    if best_series and best_coverage >= min_required:
+        ordered_ids = sorted(
+            tmdb_ids,
+            key=lambda mid: (
+                0 if mid in best_series else 1,
+                best_series.get(mid, float("inf")),
+                rel_key(mid),
+            ),
+        )
+        result = (ordered_ids, "wikidata_ordinal", True)
+        _bounded_cache_set(CHRONOLOGY_CACHE, cache_key, result, max_size=100)
+        return result
+
+    if edges:
+        adj = {mid: set() for mid in tmdb_ids}
+        indegree = {mid: 0 for mid in tmdb_ids}
+        for u, v in edges:
+            if v not in adj[u]:
+                adj[u].add(v)
+                indegree[v] += 1
+
+        heap = [(*rel_key(mid), mid) for mid in tmdb_ids if indegree[mid] == 0]
+        heapq.heapify(heap)
+        ordered_ids = []
+        visited = set()
+
+        while heap:
+            _, _, mid = heapq.heappop(heap)
+            if mid in visited:
+                continue
+            visited.add(mid)
+            ordered_ids.append(mid)
+            for nxt in adj[mid]:
+                indegree[nxt] -= 1
+                if indegree[nxt] == 0:
+                    heapq.heappush(heap, (*rel_key(nxt), nxt))
+
+        if len(ordered_ids) < len(tmdb_ids):
+            remaining = [mid for mid in tmdb_ids if mid not in visited]
+            remaining.sort(key=rel_key)
+            ordered_ids.extend(remaining)
+
+        result = (ordered_ids, "wikidata_graph", True)
+        _bounded_cache_set(CHRONOLOGY_CACHE, cache_key, result, max_size=100)
+        return result
+
+    result = (None, "release_date_fallback", False)
+    _bounded_cache_set(CHRONOLOGY_CACHE, cache_key, result, max_size=100)
+    return result
+
+def _format_franchise_movie(raw_movie):
+    poster_path = raw_movie.get("poster_path")
+    vote_avg = raw_movie.get("vote_average")
+    release_date = raw_movie.get("release_date") or ""
+    release_year = release_date.split("-")[0] if release_date else ""
+    return {
+        "id": int(raw_movie["id"]),
+        "title": raw_movie.get("title") or raw_movie.get("original_title") or "Untitled",
+        "release_date": release_date,
+        "release_year": release_year,
+        "poster": f"https://image.tmdb.org/t/p/w342{poster_path}" if poster_path else None,
+        "vote_average": round(float(vote_avg), 1) if vote_avg else None,
+        "overview": raw_movie.get("overview") or "",
+    }
+
+def _fetch_universe_movies_by_keyword(kw_id, kw_name):
+    import time
+    cache_key = ("universe", int(kw_id))
+    cached = COLLECTION_CACHE.get(cache_key)
+    if cached and (time.time() - cached["timestamp"] < 3600):
+        return cached["data"]
+
+    collected = []
+    seen = set()
+    for page in (1, 2):
+        r = http_session.get(
+            f"{TMDB_BASE_URL}/discover/movie",
+            params={
+                "api_key": TMDB_API_KEY,
+                "with_keywords": int(kw_id),
+                "sort_by": "primary_release_date.asc",
+                "vote_count.gte": 100,
+                "include_adult": "false",
+                "page": page,
+            },
+            timeout=5,
+        )
+        if r.status_code != 200:
+            break
+        payload = r.json() or {}
+        for item in payload.get("results", []):
+            mid = item.get("id")
+            if not mid or mid in seen or not item.get("release_date"):
+                continue
+            seen.add(int(mid))
+            collected.append(_format_franchise_movie(item))
+        if page >= int(payload.get("total_pages") or 1):
+            break
+
+    data = {
+        "id": int(kw_id),
+        "name": str(kw_name).title(),
+        "overview": f"Feature films tagged under the {str(kw_name).title()} shared universe on TMDB.",
+        "scope": "universe",
+        "movies": collected[:60],
+    }
+    _bounded_cache_set(COLLECTION_CACHE, cache_key, data, max_size=100)
+    return data
+
+def _fetch_collection_movies(collection_id):
+    import time
+    cache_key = ("collection", int(collection_id))
+    cached = COLLECTION_CACHE.get(cache_key)
+    if cached and (time.time() - cached["timestamp"] < 3600):
+        return cached["data"]
+
+    r = http_session.get(
+        f"{TMDB_BASE_URL}/collection/{int(collection_id)}?api_key={TMDB_API_KEY}",
+        timeout=5,
+    )
+    if r.status_code != 200:
+        return None
+    col = r.json() or {}
+    seen = set()
+    movies = []
+    for part in col.get("parts", []) or []:
+        mid = part.get("id")
+        if not mid or int(mid) in seen:
+            continue
+        seen.add(int(mid))
+        movies.append(_format_franchise_movie(part))
+
+    data = {
+        "id": int(col.get("id") or collection_id),
+        "name": col.get("name") or "Movie Collection",
+        "overview": col.get("overview") or "",
+        "scope": "collection",
+        "movies": movies,
+    }
+    _bounded_cache_set(COLLECTION_CACHE, cache_key, data, max_size=100)
+    return data
+
+def fetch_movie_franchise(movie_id, collection_id=None):
+    """
+    Dynamically detect a movie's franchise or shared cinematic universe via TMDB
+    and resolve both release order and verified chronological order.
+    """
+    import time
+    now = time.time()
+    mid = int(movie_id)
+    cached = FRANCHISE_CACHE.get(mid)
+    if cached and (now - cached["timestamp"] < 1800):
+        return cached["data"], 200
+
+    try:
+        r_movie = http_session.get(
+            f"{TMDB_BASE_URL}/movie/{mid}",
+            params={"api_key": TMDB_API_KEY, "append_to_response": "keywords"},
+            timeout=5,
+        )
+        if r_movie.status_code == 404:
+            return {"error": f"Movie ID {mid} not found"}, 404
+        if r_movie.status_code != 200:
+            return {"error": "Failed to fetch franchise details from TMDB"}, 502
+
+        m_data = r_movie.json() or {}
+        if not collection_id:
+            btc = m_data.get("belongs_to_collection")
+            if isinstance(btc, dict) and btc.get("id"):
+                collection_id = int(btc["id"])
+
+        keywords = (m_data.get("keywords") or {}).get("keywords", []) or []
+        universe_kw = next(
+            (
+                kw for kw in keywords
+                if any(pat in str(kw.get("name", "")).lower() for pat in UNIVERSE_KEYWORD_PATTERNS)
+            ),
+            None,
+        )
+
+        source_group = None
+        if universe_kw and universe_kw.get("id"):
+            uni_group = _fetch_universe_movies_by_keyword(universe_kw["id"], universe_kw["name"])
+            if uni_group and len(uni_group.get("movies", [])) >= 2:
+                source_group = uni_group
+
+        if source_group is None and collection_id:
+            col_group = _fetch_collection_movies(collection_id)
+            if col_group and len(col_group.get("movies", [])) >= 2:
+                source_group = col_group
+
+        if not source_group:
+            payload = {"has_franchise": False, "movie_id": mid, "franchise": None}
+            _bounded_cache_set(FRANCHISE_CACHE, mid, payload, max_size=250)
+            return payload, 200
+
+        movies = [dict(m) for m in source_group["movies"]]
+        if not any(m["id"] == mid for m in movies):
+            movies.append(_format_franchise_movie(m_data))
+
+        if len(movies) < 2:
+            payload = {"has_franchise": False, "movie_id": mid, "franchise": None}
+            _bounded_cache_set(FRANCHISE_CACHE, mid, payload, max_size=250)
+            return payload, 200
+
+        release_sorted = sorted(
+            movies,
+            key=lambda m: (m.get("release_date") or "9999-99-99", m["id"]),
+        )
+        release_pos = {m["id"]: idx + 1 for idx, m in enumerate(release_sorted)}
+
+        chrono_ids, chrono_source, chrono_verified = resolve_wikidata_chronology(movies)
+        by_id = {m["id"]: m for m in movies}
+        if chrono_ids:
+            chrono_sorted = [by_id[i] for i in chrono_ids if i in by_id]
+        else:
+            chrono_sorted = list(release_sorted)
+        chrono_pos = {m["id"]: idx + 1 for idx, m in enumerate(chrono_sorted)}
+
+        has_distinct = [m["id"] for m in chrono_sorted] != [m["id"] for m in release_sorted]
+        if chrono_source == "wikidata_ordinal":
+            chronology_note = "Ordered using verified series sequence data from Wikidata."
+        elif chrono_source == "wikidata_graph":
+            chronology_note = "Ordered using verified prequel/sequel links from Wikidata."
+        else:
+            chronology_note = (
+                "No separate in-universe chronology metadata was available from TMDB/Wikidata "
+                "for this franchise; displaying theatrical release order."
+            )
+
+        enriched_movies = []
+        for m in chrono_sorted:
+            enriched_movies.append({
+                **m,
+                "chronological_position": chrono_pos[m["id"]],
+                "release_position": release_pos[m["id"]],
+                "is_current": m["id"] == mid,
+            })
+
+        payload = {
+            "has_franchise": True,
+            "movie_id": mid,
+            "franchise": {
+                "id": source_group["id"],
+                "name": source_group["name"],
+                "overview": source_group["overview"],
+                "scope": source_group["scope"],
+                "total_movies": len(enriched_movies),
+                "current_movie_id": mid,
+                "current_chronological_position": chrono_pos.get(mid),
+                "current_release_position": release_pos.get(mid),
+                "chronology_source": chrono_source,
+                "chronology_verified": chrono_verified,
+                "has_distinct_chronology": has_distinct,
+                "chronology_note": chronology_note,
+                "movies": enriched_movies,
+            },
+        }
+        _bounded_cache_set(FRANCHISE_CACHE, mid, payload, max_size=250)
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching franchise for movie {mid}: {e}")
+        return {"error": "Unable to retrieve franchise timeline right now"}, 502
+
+@app.route('/api/movie/<int:movie_id>/franchise', methods=['GET', 'OPTIONS'])
+def api_movie_franchise(movie_id):
+    if request.method == 'OPTIONS':
+        return jsonify({"status": "ok"}), 200
+    raw_col_id = request.args.get('collection_id')
+    col_id = int(raw_col_id) if raw_col_id and raw_col_id.isdigit() else None
+    payload, status_code = fetch_movie_franchise(movie_id, collection_id=col_id)
+    return jsonify(payload), status_code
+
 @app.route('/api/movie/<path:movie_title>', methods=['GET', 'OPTIONS'])
 def api_movie_details(movie_title):
     if request.method == 'OPTIONS':
