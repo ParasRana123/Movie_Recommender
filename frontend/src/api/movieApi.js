@@ -53,6 +53,60 @@ export async function fetchMovieImages(movieId, { forceRefresh = false } = {}) {
   return request;
 }
 
+// In-memory cache & in-flight deduplication for movie franchise timelines
+const MOVIE_FRANCHISE_CACHE = new Map();
+const MOVIE_FRANCHISE_INFLIGHT = new Map();
+const MOVIE_FRANCHISE_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Fetch a movie's franchise/collection or shared cinematic universe timeline.
+ * Returns { has_franchise: boolean, movie_id: number, franchise: object | null }.
+ */
+export async function fetchMovieFranchise(movieId, { collectionId = null, forceRefresh = false } = {}) {
+  const key = movieId ? String(movieId).trim() : '';
+  if (!key || !/^\d+$/.test(key)) {
+    throw new Error('A valid numeric movie ID is required to fetch franchise data');
+  }
+
+  if (!forceRefresh) {
+    const cached = MOVIE_FRANCHISE_CACHE.get(key);
+    if (cached && Date.now() - cached.timestamp < MOVIE_FRANCHISE_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = MOVIE_FRANCHISE_INFLIGHT.get(key);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const query = collectionId && /^\d+$/.test(String(collectionId))
+    ? `?collection_id=${encodeURIComponent(String(collectionId))}`
+    : '';
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/movie/${encodeURIComponent(key)}/franchise${query}`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch franchise timeline');
+      }
+      const data = await res.json();
+      const normalized = {
+        has_franchise: Boolean(data.has_franchise && data.franchise),
+        movie_id: data.movie_id ?? Number(key),
+        franchise: data.franchise || null,
+      };
+      MOVIE_FRANCHISE_CACHE.set(key, { timestamp: Date.now(), data: normalized });
+      return normalized;
+    } finally {
+      MOVIE_FRANCHISE_INFLIGHT.delete(key);
+    }
+  })();
+
+  MOVIE_FRANCHISE_INFLIGHT.set(key, request);
+  return request;
+}
+
 /**
  * Fetch suggestions list for autocomplete
  */
