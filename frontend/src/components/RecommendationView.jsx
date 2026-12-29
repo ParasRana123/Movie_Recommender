@@ -4,6 +4,7 @@ import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import { fetchMovieImages } from '../api/movieApi';
+import { pickContrastingHeroStill } from '../utils/imageContrast';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 
@@ -25,39 +26,28 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const currentHeroBackdrop = movieData?.backdrop;
   const currentPoster = movieData?.poster;
 
-  // Reuse cached & deduplicated TMDB images call to pick a clean iconic movie still
+  // Reuse cached TMDB images and pick the still with strongest visual & brightness contrast
+  // against the right-side hero backdrop (dark right -> lighter left, light right -> darker left).
   useEffect(() => {
     if (!currentMovieId) return undefined;
     let cancelled = false;
 
-    const getFilename = (url) => {
-      if (!url || typeof url !== 'string') return '';
-      const clean = url.split('?')[0].split('#')[0];
-      return clean.slice(clean.lastIndexOf('/') + 1).toLowerCase();
-    };
-
-    const heroFile = getFilename(currentHeroBackdrop);
-    const posterFile = getFilename(currentPoster);
-
     fetchMovieImages(currentMovieId)
-      .then((data) => {
+      .then(async (data) => {
         if (cancelled) return;
         const backdrops = Array.isArray(data?.backdrops) ? data.backdrops : [];
-
-        // Distinct from hero background & theatrical poster
-        const distinctBackdrops = backdrops.filter((img) => {
-          const fp = getFilename(img?.file_path);
-          return fp && fp !== heroFile && fp !== posterFile;
+        const chosen = await pickContrastingHeroStill({
+          backdrops,
+          heroBackdropUrl: currentHeroBackdrop,
+          posterUrl: currentPoster,
         });
 
-        // Prefer textless (iso_639_1 === null) cinematic scene stills over titled banners
-        const textlessMoment = distinctBackdrops.find((img) => !img?.iso_639_1);
-        const chosen = textlessMoment || distinctBackdrops[0] || null;
-
-        setIconicMomentState({
-          movieId: currentMovieId,
-          url: chosen?.thumbnail || chosen?.full || null,
-        });
+        if (!cancelled) {
+          setIconicMomentState({
+            movieId: currentMovieId,
+            url: chosen?.thumbnail || chosen?.full || null,
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) {
