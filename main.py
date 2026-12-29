@@ -519,6 +519,8 @@ def fetch_movie_full_data(movie_title_or_id):
 
         return {
             'movie_id': movie_id,
+            'imdb_id': imdb_id,
+            'belongs_to_collection': movie_data.get('belongs_to_collection'),
             'title': title,
             'poster': poster,
             'backdrop': backdrop,
