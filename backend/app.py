@@ -841,6 +841,18 @@ def _format_franchise_movie(raw_movie):
         "overview": raw_movie.get("overview") or "",
     }
 
+def _format_universe_name(raw_name):
+    """Title-case TMDB keyword names while preserving short parenthetical acronyms."""
+    text = str(raw_name or "").strip()
+    if not text:
+        return "Cinematic Universe"
+    titled = text.title()
+    import re
+    def _upper_short_acronym(match):
+        inner = match.group(1)
+        return f"({inner.upper()})" if len(inner) <= 4 else match.group(0)
+    return re.sub(r"\(([A-Za-z]+)\)", _upper_short_acronym, titled)
+
 def _fetch_universe_movies_by_keyword(kw_id, kw_name):
     import time
     cache_key = ("universe", int(kw_id))
@@ -850,14 +862,16 @@ def _fetch_universe_movies_by_keyword(kw_id, kw_name):
 
     collected = []
     seen = set()
-    for page in (1, 2):
+    for page in (1, 2, 3):
         r = http_session.get(
             f"{TMDB_BASE_URL}/discover/movie",
             params={
                 "api_key": TMDB_API_KEY,
                 "with_keywords": int(kw_id),
                 "sort_by": "primary_release_date.asc",
-                "vote_count.gte": 100,
+                "vote_count.gte": 250,
+                "with_runtime.gte": 60,
+                "without_genres": "99",
                 "include_adult": "false",
                 "page": page,
             },
@@ -875,10 +889,11 @@ def _fetch_universe_movies_by_keyword(kw_id, kw_name):
         if page >= int(payload.get("total_pages") or 1):
             break
 
+    display_name = _format_universe_name(kw_name)
     data = {
         "id": int(kw_id),
-        "name": str(kw_name).title(),
-        "overview": f"Feature films tagged under the {str(kw_name).title()} shared universe on TMDB.",
+        "name": display_name,
+        "overview": f"Feature films tagged under the {display_name} shared universe on TMDB.",
         "scope": "universe",
         "movies": collected[:60],
     }
