@@ -13,7 +13,7 @@ import {
 import { fetchMovieSoundtrack } from '../api/movieApi';
 import { useTheme } from '../context/ThemeContext';
 
-const INITIAL_VISIBLE_TRACKS = 10;
+const INITIAL_VISIBLE_TRACKS = 5;
 
 function isSafeHttpUrl(url) {
   if (!url || typeof url !== 'string') return false;
@@ -183,6 +183,12 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
   const hasValidSpotify = isSafeHttpUrl(soundtrack?.spotify_url);
   const hasValidApple = isSafeHttpUrl(soundtrack?.apple_music_url);
   const showArtwork = isSafeHttpUrl(soundtrack?.artwork) && !artworkBroken;
+  const remainingTracks = Math.max(0, tracks.length - INITIAL_VISIBLE_TRACKS);
+
+  // Avoid rendering placeholder skeletons while loading
+  if (loading) {
+    return null;
+  }
 
   return (
     <section
@@ -196,7 +202,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
             <span className="soundtrack-heading-accent">|</span>
             Soundtrack &amp; Music
           </h3>
-          {!loading && !error && soundtrack && (
+          {!error && soundtrack && (
             <p className="soundtrack-subtitle" style={{ color: subtitleColor }}>
               Official movie score &amp; playable 30-second previews
             </p>
@@ -204,31 +210,8 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
         </div>
       </div>
 
-      {/* Loading Skeleton */}
-      {loading && (
-        <div
-          className="soundtrack-shell soundtrack-skeleton"
-          aria-busy="true"
-          aria-label="Loading soundtrack information"
-        >
-          <div className="soundtrack-skeleton-album">
-            <div className="soundtrack-skeleton-art" />
-            <div className="soundtrack-skeleton-lines">
-              <div className="soundtrack-skeleton-line wide" />
-              <div className="soundtrack-skeleton-line medium" />
-              <div className="soundtrack-skeleton-line short" />
-            </div>
-          </div>
-          <div className="soundtrack-skeleton-tracks">
-            {[0, 1, 2, 3, 4].map((idx) => (
-              <div key={idx} className="soundtrack-skeleton-row" />
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Error State */}
-      {!loading && error && (
+      {error && (
         <div className="gallery-state-card gallery-error-card" role="alert">
           <AlertCircle size={26} className="gallery-state-icon" />
           <p className="gallery-state-title">Couldn&apos;t load soundtrack data</p>
@@ -419,7 +402,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
                   ) : (
                     <>
                       <ChevronDown size={16} />
-                      <span>Show All {tracks.length} Tracks</span>
+                      <span>Show More ({remainingTracks} more)</span>
                     </>
                   )}
                 </button>
