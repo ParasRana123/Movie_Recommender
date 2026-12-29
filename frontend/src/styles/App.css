@@ -3760,7 +3760,7 @@ body.dark-mode .movie-hero-overlay-bottom {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 16%;
+    object-position: center 25%;
     display: block;
     border: none;
     border-radius: 14px;
@@ -3772,14 +3772,14 @@ body.dark-mode .movie-hero-overlay-bottom {
     z-index: 0;
 }
 
-.movie-hero-character-fg {
+.movie-hero-moment-fg {
     z-index: 1;
     opacity: 0;
-    filter: brightness(0.9) contrast(1.06) saturate(1.06);
+    filter: brightness(0.92) contrast(1.07) saturate(1.1);
     transition: opacity 0.45s ease;
 }
 
-.movie-hero-character-fg.is-loaded {
+.movie-hero-moment-fg.is-loaded {
     opacity: 1;
 }
 

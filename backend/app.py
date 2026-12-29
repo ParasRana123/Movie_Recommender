@@ -598,6 +598,7 @@ def fetch_movie_images(movie_id):
                     "aspect_ratio": round(float(img.get("aspect_ratio") or 0), 3),
                     "vote_average": round(float(img.get("vote_average") or 0), 1),
                     "vote_count": int(img.get("vote_count") or 0),
+                    "iso_639_1": img.get("iso_639_1"),
                     "type": img_type,
                 })
                 if len(formatted) >= limit:

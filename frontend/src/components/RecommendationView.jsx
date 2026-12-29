@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
+import { fetchMovieImages } from '../api/movieApi';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 
@@ -12,12 +13,62 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const [expandedReviews, setExpandedReviews] = useState({});
   const [loadedBackdropUrl, setLoadedBackdropUrl] = useState('');
   const [failedBackdropUrl, setFailedBackdropUrl] = useState('');
-  const [loadedCharacterUrl, setLoadedCharacterUrl] = useState('');
-  const [failedCharacterUrl, setFailedCharacterUrl] = useState('');
+  const [iconicMomentState, setIconicMomentState] = useState({ movieId: null, url: null });
+  const [loadedMomentUrl, setLoadedMomentUrl] = useState('');
+  const [failedMomentUrl, setFailedMomentUrl] = useState('');
 
   const navigate = useNavigate();
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
   const { isDark } = useTheme();
+
+  const currentMovieId = movieData?.movie_id;
+  const currentHeroBackdrop = movieData?.backdrop;
+  const currentPoster = movieData?.poster;
+
+  // Reuse cached & deduplicated TMDB images call to pick a clean iconic movie still
+  useEffect(() => {
+    if (!currentMovieId) return undefined;
+    let cancelled = false;
+
+    const getFilename = (url) => {
+      if (!url || typeof url !== 'string') return '';
+      const clean = url.split('?')[0].split('#')[0];
+      return clean.slice(clean.lastIndexOf('/') + 1).toLowerCase();
+    };
+
+    const heroFile = getFilename(currentHeroBackdrop);
+    const posterFile = getFilename(currentPoster);
+
+    fetchMovieImages(currentMovieId)
+      .then((data) => {
+        if (cancelled) return;
+        const backdrops = Array.isArray(data?.backdrops) ? data.backdrops : [];
+
+        // Distinct from hero background & theatrical poster
+        const distinctBackdrops = backdrops.filter((img) => {
+          const fp = getFilename(img?.file_path);
+          return fp && fp !== heroFile && fp !== posterFile;
+        });
+
+        // Prefer textless (iso_639_1 === null) cinematic scene stills over titled banners
+        const textlessMoment = distinctBackdrops.find((img) => !img?.iso_639_1);
+        const chosen = textlessMoment || distinctBackdrops[0] || null;
+
+        setIconicMomentState({
+          movieId: currentMovieId,
+          url: chosen?.thumbnail || chosen?.full || null,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIconicMomentState({ movieId: currentMovieId, url: null });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentMovieId, currentHeroBackdrop, currentPoster]);
 
   if (!movieData) return null;
 
@@ -143,21 +194,15 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   );
   const isBackdropLoaded = Boolean(hasDistinctBackdrop && loadedBackdropUrl === backdrop);
 
-  // Dynamically pick the lead character's vertical TMDB portrait (falls back to poster)
-  const leadCastMember = castsList.find(
-    (c) =>
-      c?.profile &&
-      typeof c.profile === 'string' &&
-      !c.profile.includes('placeholder.com') &&
-      failedCharacterUrl !== c.profile
-  );
-  const characterPortraitUrl = leadCastMember?.profile || null;
-  const displayCharacterSrc = characterPortraitUrl || poster;
-  const isCharacterReady =
-    !characterPortraitUrl || loadedCharacterUrl === characterPortraitUrl;
-  const characterAlt = leadCastMember
-    ? `${leadCastMember.character || leadCastMember.name} in ${title}`
-    : title;
+  // Pick a distinct textless iconic movie still (falls back gracefully to poster)
+  const selectedMomentUrl =
+    iconicMomentState.movieId === movie_id &&
+    iconicMomentState.url &&
+    failedMomentUrl !== iconicMomentState.url
+      ? iconicMomentState.url
+      : null;
+  const displayMomentSrc = selectedMomentUrl || poster;
+  const isMomentReady = !selectedMomentUrl || loadedMomentUrl === selectedMomentUrl;
 
   return (
     <div>
@@ -191,7 +236,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
 
         <div id="mcontent" className="movie-hero-inner">
-          {/* Left-Side Featured Character Portrait (2:3) */}
+          {/* Left-Side Iconic Movie Moment Window (2:3) */}
           <div className="movie-hero-poster-wrap">
             <img
               className="movie-hero-poster movie-hero-poster-base"
@@ -200,18 +245,18 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
               aria-hidden="true"
             />
             <img
-              key={displayCharacterSrc}
-              className={`movie-hero-poster movie-hero-character-fg ${
-                isCharacterReady ? 'is-loaded' : ''
+              key={displayMomentSrc}
+              className={`movie-hero-poster movie-hero-moment-fg ${
+                isMomentReady ? 'is-loaded' : ''
               }`}
-              src={displayCharacterSrc}
-              alt={characterAlt}
+              src={displayMomentSrc}
+              alt={`Iconic scene from ${title}`}
               decoding="async"
               onLoad={() => {
-                if (characterPortraitUrl) setLoadedCharacterUrl(characterPortraitUrl);
+                if (selectedMomentUrl) setLoadedMomentUrl(selectedMomentUrl);
               }}
               onError={() => {
-                if (characterPortraitUrl) setFailedCharacterUrl(characterPortraitUrl);
+                if (selectedMomentUrl) setFailedMomentUrl(selectedMomentUrl);
               }}
             />
           </div>
