@@ -42,6 +42,7 @@ function SpotifyIcon({ size = 18 }) {
 export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate = '' }) {
   const { isDark } = useTheme();
   const audioRef = useRef(null);
+  const requestSeqRef = useRef(0);
 
   const [soundtrack, setSoundtrack] = useState(null);
   const [loading, setLoading] = useState(Boolean(movieId));
@@ -68,6 +69,8 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
         return;
       }
       stopAudio();
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
       setLoading(true);
       setError('');
       try {
@@ -76,15 +79,19 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
           releaseYear: releaseDate,
           forceRefresh,
         });
+        if (requestSeqRef.current !== seq) return;
         setSoundtrack(res.has_soundtrack ? res.soundtrack : null);
         setArtworkBroken(false);
         setShowAllTracks(false);
       } catch (err) {
+        if (requestSeqRef.current !== seq) return;
         console.error('Error loading movie soundtrack:', err);
         setError(err.message || 'Unable to load soundtrack information.');
         setSoundtrack(null);
       } finally {
-        setLoading(false);
+        if (requestSeqRef.current === seq) {
+          setLoading(false);
+        }
       }
     },
     [movieId, movieTitle, releaseDate, stopAudio]
@@ -176,7 +183,14 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
   const headingColor = isDark ? '#ffffff' : '#333333';
   const subtitleColor = isDark ? '#aaaaaa' : '#777777';
 
-  const tracks = Array.isArray(soundtrack?.tracks) ? soundtrack.tracks : [];
+  const rawTracks = Array.isArray(soundtrack?.tracks) ? soundtrack.tracks : [];
+  const seenTrackKeys = new Set();
+  const tracks = rawTracks.filter((t) => {
+    const dedupKey = `${t?.track_number || ''}|${String(t?.title || '').trim().toLowerCase()}`;
+    if (!t?.title || seenTrackKeys.has(dedupKey)) return false;
+    seenTrackKeys.add(dedupKey);
+    return true;
+  });
   const visibleTracks = showAllTracks ? tracks : tracks.slice(0, INITIAL_VISIBLE_TRACKS);
   const hasMoreTracks = tracks.length > INITIAL_VISIBLE_TRACKS;
 
@@ -192,6 +206,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
 
   return (
     <section
+      id="soundtrack-section"
       className="section-container soundtrack-section"
       aria-label={`${movieTitle} soundtrack and music`}
     >

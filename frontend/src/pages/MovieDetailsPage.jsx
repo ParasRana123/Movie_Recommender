@@ -74,6 +74,7 @@ export default function MovieDetailsPage() {
       {movieData && !loading && (
         <div className="results">
           <RecommendationView
+            key={movieData.movie_id || movieData.title}
             movieData={movieData}
             onSelectRecommendedMovie={handleSelectMovie}
           />

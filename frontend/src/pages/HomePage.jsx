@@ -119,6 +119,7 @@ export default function HomePage() {
       {activeMovieData && !loading && (
         <div className="results">
           <RecommendationView
+            key={activeMovieData.movie_id || activeMovieData.title}
             movieData={activeMovieData}
             onSelectRecommendedMovie={handleSearchMovie}
           />
