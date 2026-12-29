@@ -7,6 +7,7 @@ import { fetchMovieImages } from '../api/movieApi';
 import { pickContrastingHeroStill } from '../utils/imageContrast';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
+import MovieSoundtrack from './MovieSoundtrack';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -573,7 +574,17 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
       </div>
 
-      {/* 6. User Reviews Section (Left-aligned IMDb Style) */}
+      {/* 6. Soundtrack & Music Section */}
+      {movie_id && (
+        <MovieSoundtrack
+          key={movie_id}
+          movieId={movie_id}
+          movieTitle={title}
+          releaseDate={release_date}
+        />
+      )}
+
+      {/* 7. User Reviews Section (Left-aligned IMDb Style) */}
       <div className="section-container reviews-container" style={{ maxWidth: '1400px', margin: '45px auto 0 auto', padding: '0 20px', width: '100%', boxSizing: 'border-box', textAlign: 'left' }}>
         <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
           <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
