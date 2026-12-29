@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
-import { fetchMovieImages } from '../api/movieApi';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 
@@ -13,66 +12,12 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const [expandedReviews, setExpandedReviews] = useState({});
   const [loadedBackdropUrl, setLoadedBackdropUrl] = useState('');
   const [failedBackdropUrl, setFailedBackdropUrl] = useState('');
-  const [heroStillState, setHeroStillState] = useState({ movieId: null, url: null });
-  const [loadedStillUrl, setLoadedStillUrl] = useState('');
-  const [failedStillUrl, setFailedStillUrl] = useState('');
+  const [loadedCharacterUrl, setLoadedCharacterUrl] = useState('');
+  const [failedCharacterUrl, setFailedCharacterUrl] = useState('');
 
   const navigate = useNavigate();
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
   const { isDark } = useTheme();
-
-  const currentMovieId = movieData?.movie_id;
-  const currentHeroBackdrop = movieData?.backdrop;
-  const currentPoster = movieData?.poster;
-
-  // Reuse cached & deduplicated TMDB images call to pick a distinct cinematic still
-  useEffect(() => {
-    if (!currentMovieId) return undefined;
-    let cancelled = false;
-
-    const getFilename = (url) => {
-      if (!url || typeof url !== 'string') return '';
-      const clean = url.split('?')[0].split('#')[0];
-      return clean.slice(clean.lastIndexOf('/') + 1).toLowerCase();
-    };
-
-    const heroFile = getFilename(currentHeroBackdrop);
-    const posterFile = getFilename(currentPoster);
-
-    fetchMovieImages(currentMovieId)
-      .then((data) => {
-        if (cancelled) return;
-        const backdrops = Array.isArray(data?.backdrops) ? data.backdrops : [];
-        const posters = Array.isArray(data?.posters) ? data.posters : [];
-
-        // Prefer a high-quality cinematic still distinct from the hero background
-        const distinctBackdrop = backdrops.find((img) => {
-          const fp = getFilename(img?.file_path);
-          return fp && fp !== heroFile && fp !== posterFile;
-        });
-
-        // Fallback to an alternate character-focused backdrop/poster if only one backdrop exists
-        const alternatePoster = posters.find((img) => {
-          const fp = getFilename(img?.file_path);
-          return fp && fp !== heroFile && fp !== posterFile;
-        });
-
-        const chosen = distinctBackdrop || alternatePoster || null;
-        setHeroStillState({
-          movieId: currentMovieId,
-          url: chosen?.thumbnail || chosen?.full || null,
-        });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHeroStillState({ movieId: currentMovieId, url: null });
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentMovieId, currentHeroBackdrop, currentPoster]);
 
   if (!movieData) return null;
 
@@ -198,14 +143,21 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   );
   const isBackdropLoaded = Boolean(hasDistinctBackdrop && loadedBackdropUrl === backdrop);
 
-  const selectedStillUrl =
-    heroStillState.movieId === movie_id &&
-    heroStillState.url &&
-    failedStillUrl !== heroStillState.url
-      ? heroStillState.url
-      : null;
-  const displayStillSrc = selectedStillUrl || poster;
-  const isStillReady = !selectedStillUrl || loadedStillUrl === selectedStillUrl;
+  // Dynamically pick the lead character's vertical TMDB portrait (falls back to poster)
+  const leadCastMember = castsList.find(
+    (c) =>
+      c?.profile &&
+      typeof c.profile === 'string' &&
+      !c.profile.includes('placeholder.com') &&
+      failedCharacterUrl !== c.profile
+  );
+  const characterPortraitUrl = leadCastMember?.profile || null;
+  const displayCharacterSrc = characterPortraitUrl || poster;
+  const isCharacterReady =
+    !characterPortraitUrl || loadedCharacterUrl === characterPortraitUrl;
+  const characterAlt = leadCastMember
+    ? `${leadCastMember.character || leadCastMember.name} in ${title}`
+    : title;
 
   return (
     <div>
@@ -239,9 +191,8 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
 
         <div id="mcontent" className="movie-hero-inner">
-          {/* Left-Side Cinematic Still Frame (2:3) */}
+          {/* Left-Side Featured Character Portrait (2:3) */}
           <div className="movie-hero-poster-wrap">
-            {/* Base fallback frame to prevent layout shift or flicker while still resolves */}
             <img
               className="movie-hero-poster movie-hero-poster-base"
               src={poster}
@@ -249,16 +200,18 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
               aria-hidden="true"
             />
             <img
-              key={displayStillSrc}
-              className={`movie-hero-poster movie-hero-still-fg ${isStillReady ? 'is-loaded' : ''}`}
-              src={displayStillSrc}
-              alt={`${title} cinematic frame`}
+              key={displayCharacterSrc}
+              className={`movie-hero-poster movie-hero-character-fg ${
+                isCharacterReady ? 'is-loaded' : ''
+              }`}
+              src={displayCharacterSrc}
+              alt={characterAlt}
               decoding="async"
               onLoad={() => {
-                if (selectedStillUrl) setLoadedStillUrl(selectedStillUrl);
+                if (characterPortraitUrl) setLoadedCharacterUrl(characterPortraitUrl);
               }}
               onError={() => {
-                if (selectedStillUrl) setFailedStillUrl(selectedStillUrl);
+                if (characterPortraitUrl) setFailedCharacterUrl(characterPortraitUrl);
               }}
             />
           </div>
