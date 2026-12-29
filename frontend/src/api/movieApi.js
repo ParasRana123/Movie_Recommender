@@ -107,6 +107,64 @@ export async function fetchMovieFranchise(movieId, { collectionId = null, forceR
   return request;
 }
 
+// In-memory cache & in-flight deduplication for movie soundtracks
+const MOVIE_SOUNDTRACK_CACHE = new Map();
+const MOVIE_SOUNDTRACK_INFLIGHT = new Map();
+const MOVIE_SOUNDTRACK_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Fetch movie soundtrack metadata, Spotify link, Apple Music link, and tracklist.
+ * Passes title and releaseYear to avoid mismatched remakes.
+ */
+export async function fetchMovieSoundtrack(
+  movieId,
+  { title = '', releaseYear = '', forceRefresh = false } = {}
+) {
+  const key = movieId ? String(movieId).trim() : '';
+  if (!key || !/^\d+$/.test(key)) {
+    throw new Error('A valid numeric movie ID is required to fetch soundtrack data');
+  }
+
+  if (!forceRefresh) {
+    const cached = MOVIE_SOUNDTRACK_CACHE.get(key);
+    if (cached && Date.now() - cached.timestamp < MOVIE_SOUNDTRACK_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = MOVIE_SOUNDTRACK_INFLIGHT.get(key);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const params = new URLSearchParams();
+  if (title) params.set('title', title);
+  if (releaseYear) params.set('year', String(releaseYear).slice(0, 4));
+  const queryString = params.toString() ? `?${params.toString()}` : '';
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/movie/${encodeURIComponent(key)}/soundtrack${queryString}`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch soundtrack data');
+      }
+      const data = await res.json();
+      const normalized = {
+        has_soundtrack: Boolean(data.has_soundtrack && data.soundtrack),
+        movie_id: data.movie_id ?? Number(key),
+        soundtrack: data.soundtrack || null,
+      };
+      MOVIE_SOUNDTRACK_CACHE.set(key, { timestamp: Date.now(), data: normalized });
+      return normalized;
+    } finally {
+      MOVIE_SOUNDTRACK_INFLIGHT.delete(key);
+    }
+  })();
+
+  MOVIE_SOUNDTRACK_INFLIGHT.set(key, request);
+  return request;
+}
+
 /**
  * Fetch suggestions list for autocomplete
  */
