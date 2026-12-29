@@ -426,7 +426,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
       {/* 3. Movie Backdrops & Image Gallery */}
       {movie_id && (
-        <MovieImageGallery key={movie_id} movieId={movie_id} movieTitle={title} />
+        <MovieImageGallery key={`gallery-${movie_id}`} movieId={movie_id} movieTitle={title} />
       )}
 
       {/* 4. Cast Modal Popup */}
@@ -577,7 +577,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
       {/* 6. Soundtrack & Music Section */}
       {movie_id && (
         <MovieSoundtrack
-          key={movie_id}
+          key={`soundtrack-${movie_id}`}
           movieId={movie_id}
           movieTitle={title}
           releaseDate={release_date}
@@ -746,7 +746,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
       {/* 7. Movie Franchise Timeline & Chronological Order */}
       {movie_id && (
         <FranchiseTimeline
-          key={movie_id}
+          key={`franchise-${movie_id}`}
           movieId={movie_id}
           collectionId={belongs_to_collection?.id || null}
           movieTitle={title}
