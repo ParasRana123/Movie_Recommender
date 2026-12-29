@@ -161,8 +161,10 @@ export default function FranchiseTimeline({
     });
   };
 
-  // Gracefully hide the section when a movie does not belong to any franchise
-  if (!loading && !error && !franchiseData) {
+  // Gracefully hide the section when a movie does not belong to any franchise,
+  // or if a background lookup failed for a movie with no known collectionId
+  // (avoids rendering an empty "| Franchise Timeline" heading).
+  if (!loading && !franchiseData && (!error || !collectionId)) {
     return null;
   }
 
