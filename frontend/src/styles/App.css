@@ -3615,8 +3615,8 @@ body.dark-mode .franchise-skeleton-card {
     background: linear-gradient(
         90deg,
         rgba(8, 8, 12, 0.94) 0%,
-        rgba(8, 8, 12, 0.8) 45%,
-        rgba(8, 8, 12, 0.42) 100%
+        rgba(8, 8, 12, 0.8) 46%,
+        rgba(8, 8, 12, 0.34) 100%
     );
 }
 
@@ -3853,6 +3853,172 @@ body.dark-mode .movie-hero-overlay-bottom {
 .movie-hero-watchlist-btn:focus-visible {
     outline: 2px solid #ffffff;
     outline-offset: 3px;
+}
+
+/* Right-Side Featured Backdrop Spotlight */
+.movie-hero-spotlight {
+    flex: 0 0 340px;
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-left: auto;
+}
+
+.movie-hero-still-card {
+    appearance: none;
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    padding: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: #141418;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+    cursor: default;
+    text-align: left;
+    transition: transform 0.28s ease, box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.movie-hero-still-card.is-interactive {
+    cursor: pointer;
+}
+
+.movie-hero-still-card.is-interactive:hover {
+    transform: translateY(-4px);
+    border-color: rgba(229, 9, 20, 0.7);
+    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.72), 0 0 24px rgba(229, 9, 20, 0.22);
+}
+
+.movie-hero-still-card:focus-visible {
+    outline: 2px solid #e50914;
+    outline-offset: 3px;
+}
+
+.movie-hero-still-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.movie-hero-still-card.is-interactive:hover .movie-hero-still-img {
+    transform: scale(1.06);
+}
+
+.movie-hero-still-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 0.85) 0%,
+        rgba(0, 0, 0, 0.2) 52%,
+        rgba(0, 0, 0, 0.08) 100%
+    );
+    pointer-events: none;
+}
+
+.movie-hero-play-btn {
+    position: absolute;
+    top: 46%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(229, 9, 20, 0.9);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 3px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    transition: transform 0.24s ease, background-color 0.24s ease;
+    pointer-events: none;
+}
+
+.movie-hero-still-card.is-interactive:hover .movie-hero-play-btn {
+    transform: translate(-50%, -50%) scale(1.1);
+    background: #f40612;
+}
+
+.movie-hero-still-caption {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    pointer-events: none;
+}
+
+.movie-hero-still-eyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: #ffffff;
+}
+
+.movie-hero-still-sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.78);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.movie-hero-quickfacts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 10px;
+}
+
+.movie-hero-fact {
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-radius: 12px;
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.movie-hero-fact-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: rgba(255, 255, 255, 0.58);
+}
+
+.movie-hero-fact-value {
+    font-size: 13px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1220px) {
+    .movie-hero-spotlight {
+        flex: 0 0 290px;
+        width: 290px;
+    }
+}
+
+@media (max-width: 1080px) {
+    .movie-hero-spotlight {
+        display: none;
+    }
 }
 
 @media (max-width: 960px) {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
+import { Calendar, Clock, Star, Bookmark, Check, Play } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
@@ -134,6 +134,17 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     : (vote_average || 'N/A');
 
   const isReleased = String(status || 'Released').toLowerCase() === 'released';
+  const hasDistinctBackdrop = Boolean(backdrop && backdrop !== poster);
+  const hasTrailerEmbed = Boolean(
+    trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/')
+  );
+
+  const handleJumpToTrailer = () => {
+    const el = document.getElementById('streaming-platforms');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   return (
     <div>
@@ -235,6 +246,59 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
               </button>
             </div>
           </div>
+
+          {/* Right Spotlight Preview Card (desktop) */}
+          {hasDistinctBackdrop && (
+            <aside className="movie-hero-spotlight" aria-label={`${title} featured still`}>
+              <button
+                type="button"
+                className={`movie-hero-still-card ${hasTrailerEmbed ? 'is-interactive' : ''}`}
+                onClick={hasTrailerEmbed ? handleJumpToTrailer : undefined}
+                disabled={!hasTrailerEmbed}
+                aria-label={hasTrailerEmbed ? `Watch trailer for ${title}` : `${title} backdrop`}
+              >
+                <img
+                  src={backdrop}
+                  alt={`${title} still`}
+                  className="movie-hero-still-img"
+                  loading="eager"
+                />
+                <div className="movie-hero-still-scrim" />
+                {hasTrailerEmbed && (
+                  <span className="movie-hero-play-btn" aria-hidden="true">
+                    <Play size={22} fill="#ffffff" color="#ffffff" />
+                  </span>
+                )}
+                <div className="movie-hero-still-caption">
+                  <span className="movie-hero-still-eyebrow">
+                    {hasTrailerEmbed ? 'Watch Official Trailer' : 'Featured Still'}
+                  </span>
+                  {director_name && director_name !== 'Unknown' && (
+                    <span className="movie-hero-still-sub">
+                      Directed by {director_name}
+                    </span>
+                  )}
+                </div>
+              </button>
+
+              {(original_language || (revenue && revenue !== 'N/A')) && (
+                <div className="movie-hero-quickfacts">
+                  {original_language && (
+                    <div className="movie-hero-fact">
+                      <span className="movie-hero-fact-label">Language</span>
+                      <span className="movie-hero-fact-value">{original_language}</span>
+                    </div>
+                  )}
+                  {revenue && revenue !== 'N/A' && (
+                    <div className="movie-hero-fact">
+                      <span className="movie-hero-fact-label">Box Office</span>
+                      <span className="movie-hero-fact-value">${revenue}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </aside>
+          )}
         </div>
       </section>
 
