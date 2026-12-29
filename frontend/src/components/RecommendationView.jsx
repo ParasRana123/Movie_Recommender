@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
+import FranchiseTimeline from './FranchiseTimeline';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -17,6 +18,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
   const {
     movie_id,
+    belongs_to_collection,
     title,
     poster,
     backdrop,
@@ -662,7 +664,17 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         )}
       </div>
 
-      {/* 7. Recommended Movies Section */}
+      {/* 7. Movie Franchise Timeline & Chronological Order */}
+      {movie_id && (
+        <FranchiseTimeline
+          key={movie_id}
+          movieId={movie_id}
+          collectionId={belongs_to_collection?.id || null}
+          movieTitle={title}
+        />
+      )}
+
+      {/* 8. Recommended Movies Section */}
       {recMoviesList && recMoviesList.length > 0 && (
         <div className="section-container" style={{ maxWidth: '1400px', margin: '45px auto 30px auto', padding: '0 20px', width: '100%', boxSizing: 'border-box' }}>
           <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
