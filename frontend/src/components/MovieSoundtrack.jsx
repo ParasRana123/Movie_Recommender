@@ -37,7 +37,12 @@ function SpotifyIcon({ size = 16 }) {
   );
 }
 
-export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate = '' }) {
+export default function MovieSoundtrack({
+  movieId,
+  movieTitle = '',
+  releaseDate = '',
+  backdropUrl = '',
+}) {
   const { isDark } = useTheme();
   const requestSeqRef = useRef(0);
 
@@ -45,6 +50,8 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
   const [loading, setLoading] = useState(Boolean(movieId));
   const [error, setError] = useState('');
   const [artworkBroken, setArtworkBroken] = useState(false);
+  const [backdropBrokenUrl, setBackdropBrokenUrl] = useState('');
+  const [backdropLoadedUrl, setBackdropLoadedUrl] = useState('');
   const [showAllTracks, setShowAllTracks] = useState(false);
 
   const loadSoundtrack = useCallback(
@@ -132,6 +139,9 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
   const hasValidSpotify = isSafeHttpUrl(soundtrack?.spotify_url);
   const hasValidApple = isSafeHttpUrl(soundtrack?.apple_music_url);
   const showArtwork = isSafeHttpUrl(soundtrack?.artwork) && !artworkBroken;
+  const showMovieBackdrop =
+    isSafeHttpUrl(backdropUrl) && backdropBrokenUrl !== backdropUrl;
+  const isBackdropReady = showMovieBackdrop && backdropLoadedUrl === backdropUrl;
 
   return (
     <section
@@ -190,6 +200,22 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
       {/* Compact Refined Soundtrack Container */}
       {!loading && !error && soundtrack && (
         <div className="soundtrack-card">
+          {showMovieBackdrop && (
+            <>
+              <img
+                key={backdropUrl}
+                src={backdropUrl}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+                className={`soundtrack-movie-bg ${isBackdropReady ? 'is-loaded' : ''}`}
+                onLoad={() => setBackdropLoadedUrl(backdropUrl)}
+                onError={() => setBackdropBrokenUrl(backdropUrl)}
+              />
+              <div className="soundtrack-movie-scrim" aria-hidden="true" />
+            </>
+          )}
           {showArtwork && (
             <img
               src={soundtrack.artwork}

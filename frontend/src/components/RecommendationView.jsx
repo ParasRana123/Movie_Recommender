@@ -581,6 +581,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
           movieId={movie_id}
           movieTitle={title}
           releaseDate={release_date}
+          backdropUrl={backdrop || poster}
         />
       )}
 
