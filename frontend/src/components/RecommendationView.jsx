@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
@@ -120,149 +121,122 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     return fallbackLink || `https://www.google.com/search?q=watch+${encoded}+on+${encodeURIComponent(provName || '')}`;
   };
 
+  const normalizedGenres = Array.isArray(genres)
+    ? genres.map((g) => (typeof g === 'string' ? g.trim() : g?.name)).filter(Boolean)
+    : String(genres_str || genres || '')
+        .split(',')
+        .map((g) => g.trim())
+        .filter(Boolean);
+
+  const numericRating = Number.parseFloat(vote_average);
+  const formattedRating = Number.isFinite(numericRating)
+    ? numericRating.toFixed(1)
+    : (vote_average || 'N/A');
+
+  const isReleased = String(status || 'Released').toLowerCase() === 'released';
+
   return (
     <div>
       {/* 1. Cinematic Hero Banner */}
-      <div id="mycontent">
-        <div
-          id="mcontent"
-          style={{
-            position: 'relative',
-            minHeight: '65vh',
-            overflow: 'hidden',
-            backgroundColor: '#000000',
-            padding: '30px 0'
-          }}
-        >
-          {/* Ambient Blurred Background Backdrop */}
+      <section id="mycontent" className="movie-hero">
+        <div className="movie-hero-backdrop-wrap" aria-hidden="true">
           <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundImage: `url('${backdrop || poster}')`,
-              backgroundSize: 'cover',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center 20%',
-              filter: 'blur(10px) brightness(30%)',
-              transform: 'scale(1.1)',
-              zIndex: 0
-            }}
+            className="movie-hero-backdrop"
+            style={{ backgroundImage: `url('${backdrop || poster}')` }}
           />
+          <div className="movie-hero-overlay-left" />
+          <div className="movie-hero-overlay-bottom" />
+        </div>
 
-          {/* Left Dark Gradient Overlay for Maximum Readability */}
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '50%',
-              height: '100%',
-              background: 'linear-gradient(to right, rgba(0,0,0,0.85) 60%, transparent)',
-              zIndex: 1
-            }}
-          />
-
-          {/* Full Darkening Overlay */}
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              background: 'rgba(0, 0, 0, 0.4)',
-              zIndex: 1
-            }}
-          />
-
-          {/* Poster (Desktop / Large Screens) */}
-          <div className="poster-lg" style={{ position: 'relative', zIndex: 2, paddingLeft: '80px' }}>
+        <div id="mcontent" className="movie-hero-inner">
+          {/* Movie Poster */}
+          <div className="movie-hero-poster-wrap">
             <img
-              className="poster"
-              style={{ borderRadius: '40px', display: 'block' }}
-              height="400"
-              width="260"
+              className="movie-hero-poster"
               src={poster}
               alt={title}
             />
           </div>
 
-          {/* Poster (Mobile / Small Screens) */}
-          <div className="poster-sm text-center" style={{ position: 'relative', zIndex: 2 }}>
-            <img
-              className="poster"
-              style={{ borderRadius: '40px', marginTop: '20px', marginBottom: '20px' }}
-              height="320"
-              width="220"
-              src={poster}
-              alt={title}
-            />
-          </div>
-
-          {/* Movie Details Text & Actions */}
-          <div id="details" style={{ position: 'relative', zIndex: 3, color: 'white', padding: '20px 40px', maxWidth: '850px' }}>
-            <h2 id="title" style={{ color: '#ffffff', fontWeight: 'bold', marginBottom: '15px', fontSize: '34px', letterSpacing: '0.5px' }}>
+          {/* Movie Details & Actions */}
+          <div id="details" className="movie-hero-details">
+            <h1 id="title" className="movie-hero-title">
               {title}
-            </h2>
+            </h1>
 
-            <h6 id="genres" style={{ color: '#e0e0e0', fontSize: '15px', marginBottom: '12px' }}>
-              <strong>GENRE:</strong> &nbsp;{genres_str || (Array.isArray(genres) ? genres.join(', ') : genres)}
-            </h6>
+            {/* Genre Chips */}
+            {normalizedGenres.length > 0 && (
+              <div id="genres" className="movie-hero-genres" aria-label="Genres">
+                {normalizedGenres.map((genreName) => (
+                  <span key={genreName} className="movie-hero-genre-chip">
+                    {genreName}
+                  </span>
+                ))}
+              </div>
+            )}
 
-            <h6 id="date" style={{ color: '#e0e0e0', fontSize: '15px', marginBottom: '12px' }}>
-              <strong>RELEASE DATE:</strong> &nbsp;{release_date || 'Unknown'}
-            </h6>
+            {/* Meta Row: Release Date, Runtime, Status */}
+            <div className="movie-hero-meta">
+              <span id="date" className="movie-hero-meta-item">
+                <Calendar size={14} aria-hidden="true" />
+                <span>{release_date || 'Unknown'}</span>
+              </span>
 
-            <h6 id="runtime" style={{ color: '#e0e0e0', fontSize: '15px', marginBottom: '12px' }}>
-              <strong>RUNTIME:</strong> &nbsp;{runtime || 'Unknown'}
-            </h6>
+              <span className="movie-hero-meta-dot" aria-hidden="true">•</span>
 
-            <h6 id="status" style={{ color: '#e0e0e0', fontSize: '15px', marginBottom: '12px' }}>
-              <strong>STATUS:</strong> &nbsp;{status || 'Released'}
-            </h6>
+              <span id="runtime" className="movie-hero-meta-item">
+                <Clock size={14} aria-hidden="true" />
+                <span>{runtime || 'Unknown'}</span>
+              </span>
 
-            <h6 id="rating" style={{ color: '#ffd700', fontSize: '16px', marginBottom: '16px', fontWeight: 'bold' }}>
-              <strong>RATING:</strong> &nbsp;★ {vote_average} / 10 &nbsp;
-              <span style={{ color: '#b0b0b0', fontSize: '14px', fontWeight: 'normal' }}>({vote_count} votes)</span>
-            </h6>
+              <span className="movie-hero-meta-dot" aria-hidden="true">•</span>
 
-            <h6 style={{ color: '#ffffff', fontSize: '16px', fontWeight: 'bold', marginTop: '15px', marginBottom: '8px' }}>
-              OVERVIEW:
-            </h6>
-            <p id="overview" style={{ color: '#d0d0d0', lineHeight: '1.7', fontSize: '14px', maxWidth: '95%' }}>
-              {overview || 'No overview available.'}
-            </p>
+              <span id="status" className="movie-hero-status-badge">
+                <span
+                  className={`movie-hero-status-dot ${isReleased ? 'is-released' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{status || 'Released'}</span>
+              </span>
+            </div>
 
-            {/* Watchlist Toggle Button */}
-            <div style={{ marginTop: '20px' }}>
+            {/* Rating Pill */}
+            <div id="rating" className="movie-hero-rating">
+              <Star size={16} fill="#ffd700" color="#ffd700" aria-hidden="true" />
+              <span className="movie-hero-rating-score">{formattedRating}</span>
+              <span className="movie-hero-rating-scale">/ 10</span>
+              {vote_count && (
+                <span className="movie-hero-rating-votes">({vote_count} votes)</span>
+              )}
+            </div>
+
+            {/* Overview */}
+            <div className="movie-hero-overview-block">
+              <h6 className="movie-hero-overview-label">Overview</h6>
+              <p id="overview" className="movie-hero-overview">
+                {overview || 'No overview available.'}
+              </p>
+            </div>
+
+            {/* Watchlist Action */}
+            <div className="movie-hero-actions">
               <button
                 id="watchlist-btn"
-                className="btn btn-danger"
+                type="button"
+                className={`movie-hero-watchlist-btn ${inWatchlist ? 'is-saved' : ''}`}
                 onClick={handleWatchlistToggle}
-                style={{
-                  backgroundColor: inWatchlist ? '#28a745' : '#e50914',
-                  borderColor: inWatchlist ? '#28a745' : '#e50914',
-                  borderRadius: '25px',
-                  padding: '8px 24px',
-                  fontWeight: 'bold',
-                  fontSize: '15px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  boxShadow: inWatchlist ? '0 4px 15px rgba(40, 167, 69, 0.4)' : '0 4px 15px rgba(229, 9, 20, 0.4)',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s ease'
-                }}
               >
-                <span>{inWatchlist ? '✓ Added to Watchlist' : '+ Add to Watchlist'}</span>
+                {inWatchlist ? (
+                  <Check size={17} aria-hidden="true" />
+                ) : (
+                  <Bookmark size={17} aria-hidden="true" />
+                )}
+                <span>{inWatchlist ? 'Added to Watchlist' : 'Add to Watchlist'}</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 2. Trailers & Streaming Platforms Section */}
       <section className="section-container streaming-section-outer">
