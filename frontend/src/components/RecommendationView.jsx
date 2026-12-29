@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Clock, Star, Bookmark, Check, Play } from 'lucide-react';
+import { Calendar, Clock, Star, Bookmark, Check, Share2, TrendingUp, Sparkles } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
@@ -10,6 +10,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const [selectedCastModal, setSelectedCastModal] = useState(null);
   const [isDirectorBioExpanded, setIsDirectorBioExpanded] = useState(false);
   const [expandedReviews, setExpandedReviews] = useState({});
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const navigate = useNavigate();
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
@@ -134,17 +135,96 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     : (vote_average || 'N/A');
 
   const isReleased = String(status || 'Released').toLowerCase() === 'released';
-  const hasDistinctBackdrop = Boolean(backdrop && backdrop !== poster);
-  const hasTrailerEmbed = Boolean(
-    trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/')
-  );
 
-  const handleJumpToTrailer = () => {
-    const el = document.getElementById('streaming-platforms');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  // --- Unique Hero Widget Data: Live NLP Sentiment Pulse & Box Office ROI ---
+  const parseCurrency = (val) => {
+    if (!val || val === 'N/A') return null;
+    const cleaned = Number(String(val).replace(/[^0-9.]/g, ''));
+    return Number.isFinite(cleaned) && cleaned > 0 ? cleaned : null;
+  };
+
+  const formatCompactUsd = (num) => {
+    const abs = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(abs >= 1e8 ? 0 : 1)}M`;
+    if (abs >= 1e3) return `${sign}$${Math.round(abs / 1e3)}K`;
+    return `${sign}$${Math.round(abs)}`;
+  };
+
+  const reviewList = Array.isArray(reviews) ? reviews : [];
+  const totalReviews = reviewList.length;
+  const positiveReviews = reviewList.filter(
+    (r) => String(r?.sentiment || '').toLowerCase() === 'good'
+  ).length;
+  const criticalReviews = totalReviews - positiveReviews;
+  const avgConfidenceValues = reviewList
+    .map((r) => Number.parseFloat(String(r?.confidence || '').replace('%', '')))
+    .filter((n) => Number.isFinite(n));
+  const avgConfidence = avgConfidenceValues.length
+    ? Math.round(avgConfidenceValues.reduce((a, b) => a + b, 0) / avgConfidenceValues.length)
+    : null;
+
+  const hasSentimentData = totalReviews > 0;
+  const pulsePercent = hasSentimentData
+    ? Math.round((positiveReviews / totalReviews) * 100)
+    : Number.isFinite(numericRating)
+    ? Math.round(numericRating * 10)
+    : null;
+
+  const getPulseVerdict = () => {
+    if (pulsePercent === null) return 'Awaiting Audience';
+    if (pulsePercent >= 80) return 'Strongly Acclaimed';
+    if (pulsePercent >= 65) return 'Generally Positive';
+    if (pulsePercent >= 45) return 'Mixed Reception';
+    return 'Polarizing';
+  };
+
+  const getPulseAccent = () => {
+    if (pulsePercent === null) return '#94a3b8';
+    if (pulsePercent >= 70) return '#22c55e';
+    if (pulsePercent >= 45) return '#f59e0b';
+    return '#ef4444';
+  };
+
+  const budgetNum = parseCurrency(budget);
+  const revenueNum = parseCurrency(revenue);
+  const hasRoiData = Boolean(budgetNum && revenueNum);
+  const roiMultiple = hasRoiData ? revenueNum / budgetNum : null;
+  const netProfit = hasRoiData ? revenueNum - budgetNum : null;
+  const roiBarPct = hasRoiData ? Math.min(100, Math.round((budgetNum / revenueNum) * 100)) : 0;
+
+  const getRoiVerdict = (mult) => {
+    if (mult >= 3) return { label: 'Blockbuster', tone: 'is-hit' };
+    if (mult >= 1.8) return { label: 'Box Office Hit', tone: 'is-hit' };
+    if (mult >= 1) return { label: 'Break-Even', tone: 'is-mid' };
+    return { label: 'Underperformed', tone: 'is-low' };
+  };
+  const roiVerdict = roiMultiple !== null ? getRoiVerdict(roiMultiple) : null;
+
+  const handleCopyShareLink = async () => {
+    try {
+      const shareUrl = `${window.location.origin}/movie/${encodeURIComponent(title)}`;
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // Clipboard API may be blocked in insecure contexts
     }
   };
+
+  const handleJumpToReviews = () => {
+    const el = document.querySelector('.reviews-container');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const ringRadius = 32;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset =
+    pulsePercent !== null
+      ? ringCircumference * (1 - Math.max(0, Math.min(100, pulsePercent)) / 100)
+      : ringCircumference;
+  const pulseAccent = getPulseAccent();
 
   return (
     <div>
@@ -247,54 +327,118 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
             </div>
           </div>
 
-          {/* Right Spotlight Preview Card (desktop) */}
-          {hasDistinctBackdrop && (
-            <aside className="movie-hero-spotlight" aria-label={`${title} featured still`}>
-              <button
-                type="button"
-                className={`movie-hero-still-card ${hasTrailerEmbed ? 'is-interactive' : ''}`}
-                onClick={hasTrailerEmbed ? handleJumpToTrailer : undefined}
-                disabled={!hasTrailerEmbed}
-                aria-label={hasTrailerEmbed ? `Watch trailer for ${title}` : `${title} backdrop`}
-              >
-                <img
-                  src={backdrop}
-                  alt={`${title} still`}
-                  className="movie-hero-still-img"
-                  loading="eager"
-                />
-                <div className="movie-hero-still-scrim" />
-                {hasTrailerEmbed && (
-                  <span className="movie-hero-play-btn" aria-hidden="true">
-                    <Play size={22} fill="#ffffff" color="#ffffff" />
-                  </span>
-                )}
-                <div className="movie-hero-still-caption">
-                  <span className="movie-hero-still-eyebrow">
-                    {hasTrailerEmbed ? 'Watch Official Trailer' : 'Featured Still'}
-                  </span>
-                  {director_name && director_name !== 'Unknown' && (
-                    <span className="movie-hero-still-sub">
-                      Directed by {director_name}
-                    </span>
-                  )}
-                </div>
-              </button>
+          {/* Right Side: Live Audience Pulse (NLP Sentiment) & Box Office ROI HUD */}
+          {(pulsePercent !== null || hasRoiData) && (
+            <aside className="movie-hero-pulse" aria-label="Audience sentiment and box office insights">
+              <div className="hero-pulse-header">
+                <span className="hero-pulse-eyebrow">
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>{hasSentimentData ? 'AI Audience Pulse' : 'Audience Score'}</span>
+                </span>
+                <button
+                  type="button"
+                  className={`hero-share-btn ${copiedLink ? 'is-copied' : ''}`}
+                  onClick={handleCopyShareLink}
+                  title="Copy movie link"
+                  aria-label="Copy link to this movie"
+                >
+                  {copiedLink ? <Check size={13} /> : <Share2 size={13} />}
+                  <span>{copiedLink ? 'Copied' : 'Share'}</span>
+                </button>
+              </div>
 
-              {(original_language || (revenue && revenue !== 'N/A')) && (
-                <div className="movie-hero-quickfacts">
-                  {original_language && (
-                    <div className="movie-hero-fact">
-                      <span className="movie-hero-fact-label">Language</span>
-                      <span className="movie-hero-fact-value">{original_language}</span>
+              {pulsePercent !== null && (
+                <button
+                  type="button"
+                  className="hero-pulse-meter"
+                  onClick={handleJumpToReviews}
+                  title="Jump to audience reviews"
+                >
+                  <div className="hero-ring-wrap">
+                    <svg className="hero-ring-svg" width="78" height="78" viewBox="0 0 78 78" aria-hidden="true">
+                      <circle
+                        cx="39"
+                        cy="39"
+                        r={ringRadius}
+                        className="hero-ring-track"
+                      />
+                      <circle
+                        cx="39"
+                        cy="39"
+                        r={ringRadius}
+                        className="hero-ring-progress"
+                        style={{
+                          stroke: pulseAccent,
+                          strokeDasharray: ringCircumference,
+                          strokeDashoffset: ringOffset,
+                        }}
+                      />
+                    </svg>
+                    <div className="hero-ring-center">
+                      <span className="hero-ring-value" style={{ color: pulseAccent }}>
+                        {pulsePercent}%
+                      </span>
+                      <span className="hero-ring-unit">
+                        {hasSentimentData ? 'POS' : 'SCORE'}
+                      </span>
                     </div>
-                  )}
-                  {revenue && revenue !== 'N/A' && (
-                    <div className="movie-hero-fact">
-                      <span className="movie-hero-fact-label">Box Office</span>
-                      <span className="movie-hero-fact-value">${revenue}</span>
-                    </div>
-                  )}
+                  </div>
+
+                  <div className="hero-pulse-summary">
+                    <span className="hero-pulse-verdict">{getPulseVerdict()}</span>
+                    {hasSentimentData ? (
+                      <>
+                        <span className="hero-pulse-sub">
+                          <span className="hero-pos-count">{positiveReviews} Positive</span>
+                          {' · '}
+                          <span className="hero-neg-count">{criticalReviews} Critical</span>
+                        </span>
+                        {avgConfidence !== null && (
+                          <span className="hero-pulse-conf">
+                            Avg NLP confidence: {avgConfidence}%
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="hero-pulse-sub">
+                        Based on TMDB community rating
+                      </span>
+                    )}
+                  </div>
+                </button>
+              )}
+
+              {hasRoiData && (
+                <div className="hero-roi-section">
+                  <div className="hero-roi-top">
+                    <span className="hero-roi-title">
+                      <TrendingUp size={13} aria-hidden="true" />
+                      <span>Box Office ROI</span>
+                    </span>
+                    <span className={`hero-roi-pill ${roiVerdict.tone}`}>
+                      {roiMultiple.toFixed(1)}× · {roiVerdict.label}
+                    </span>
+                  </div>
+
+                  <div className="hero-roi-bar-track" aria-hidden="true">
+                    <div
+                      className="hero-roi-bar-rev"
+                      style={{ width: `${Math.min(100, Math.max(12, 100 - roiBarPct))}%` }}
+                    />
+                  </div>
+
+                  <div className="hero-roi-bottom">
+                    <span>
+                      Net:{' '}
+                      <strong className={netProfit >= 0 ? 'is-profit' : 'is-loss'}>
+                        {netProfit >= 0 ? '+' : ''}
+                        {formatCompactUsd(netProfit)}
+                      </strong>
+                    </span>
+                    <span className="hero-roi-ratio">
+                      {formatCompactUsd(budgetNum)} → {formatCompactUsd(revenueNum)}
+                    </span>
+                  </div>
                 </div>
               )}
             </aside>
