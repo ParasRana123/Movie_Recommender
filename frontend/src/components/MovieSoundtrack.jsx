@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
   Music,
-  Play,
-  Pause,
   ExternalLink,
   Disc3,
   AlertCircle,
@@ -25,7 +23,7 @@ function isSafeHttpUrl(url) {
   }
 }
 
-function SpotifyIcon({ size = 18 }) {
+function SpotifyIcon({ size = 16 }) {
   return (
     <svg
       width={size}
@@ -41,7 +39,6 @@ function SpotifyIcon({ size = 18 }) {
 
 export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate = '' }) {
   const { isDark } = useTheme();
-  const audioRef = useRef(null);
   const requestSeqRef = useRef(0);
 
   const [soundtrack, setSoundtrack] = useState(null);
@@ -49,18 +46,6 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
   const [error, setError] = useState('');
   const [artworkBroken, setArtworkBroken] = useState(false);
   const [showAllTracks, setShowAllTracks] = useState(false);
-  const [playingTrackKey, setPlayingTrackKey] = useState(null);
-  const [progressPct, setProgressPct] = useState(0);
-
-  const stopAudio = useCallback(() => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.currentTime = 0;
-    }
-    setPlayingTrackKey(null);
-    setProgressPct(0);
-  }, []);
 
   const loadSoundtrack = useCallback(
     async (forceRefresh = false) => {
@@ -68,7 +53,6 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
         setLoading(false);
         return;
       }
-      stopAudio();
       const seq = requestSeqRef.current + 1;
       requestSeqRef.current = seq;
       setLoading(true);
@@ -94,7 +78,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
         }
       }
     },
-    [movieId, movieTitle, releaseDate, stopAudio]
+    [movieId, movieTitle, releaseDate]
   );
 
   // Parent keys this component by movieId so state resets cleanly across navigations
@@ -130,56 +114,6 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
     };
   }, [movieId, movieTitle, releaseDate]);
 
-  // Clean up audio element when unmounting
-  useEffect(() => {
-    return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-    };
-  }, []);
-
-  const handleTogglePreview = (track, key) => {
-    if (!isSafeHttpUrl(track?.preview_url)) return;
-
-    if (playingTrackKey === key) {
-      stopAudio();
-      return;
-    }
-
-    if (!audioRef.current) {
-      audioRef.current = new Audio();
-      audioRef.current.volume = 0.7;
-    }
-
-    const audio = audioRef.current;
-    audio.pause();
-    audio.src = track.preview_url;
-    audio.currentTime = 0;
-
-    audio.ontimeupdate = () => {
-      if (audio.duration && Number.isFinite(audio.duration)) {
-        setProgressPct((audio.currentTime / audio.duration) * 100);
-      }
-    };
-    audio.onended = () => {
-      setPlayingTrackKey(null);
-      setProgressPct(0);
-    };
-    audio.onerror = () => {
-      setPlayingTrackKey(null);
-      setProgressPct(0);
-    };
-
-    setPlayingTrackKey(key);
-    setProgressPct(0);
-    audio.play().catch(() => {
-      setPlayingTrackKey(null);
-      setProgressPct(0);
-    });
-  };
-
   const headingColor = isDark ? '#ffffff' : '#333333';
   const subtitleColor = isDark ? '#aaaaaa' : '#777777';
 
@@ -191,18 +125,14 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
     seenTrackKeys.add(dedupKey);
     return true;
   });
+
   const visibleTracks = showAllTracks ? tracks : tracks.slice(0, INITIAL_VISIBLE_TRACKS);
   const hasMoreTracks = tracks.length > INITIAL_VISIBLE_TRACKS;
+  const remainingTracks = Math.max(0, tracks.length - INITIAL_VISIBLE_TRACKS);
 
   const hasValidSpotify = isSafeHttpUrl(soundtrack?.spotify_url);
   const hasValidApple = isSafeHttpUrl(soundtrack?.apple_music_url);
   const showArtwork = isSafeHttpUrl(soundtrack?.artwork) && !artworkBroken;
-  const remainingTracks = Math.max(0, tracks.length - INITIAL_VISIBLE_TRACKS);
-
-  // Avoid rendering placeholder skeletons while loading
-  if (loading) {
-    return null;
-  }
 
   return (
     <section
@@ -210,25 +140,31 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
       className="section-container soundtrack-section"
       aria-label={`${movieTitle} soundtrack and music`}
     >
-      {/* Header Row */}
+      {/* Section Heading */}
       <div className="soundtrack-header">
         <div className="section-header-left" style={{ textAlign: 'left' }}>
           <h3 className="soundtrack-heading" style={{ color: headingColor }}>
             <span className="soundtrack-heading-accent">|</span>
             Soundtrack &amp; Music
           </h3>
-          {!error && soundtrack && (
-            <p className="soundtrack-subtitle" style={{ color: subtitleColor }}>
-              Official movie score &amp; playable 30-second previews
-            </p>
-          )}
+          <p className="soundtrack-subtitle" style={{ color: subtitleColor }}>
+            Official film score and soundtrack highlights
+          </p>
         </div>
       </div>
 
+      {/* Compact Loading State */}
+      {loading && (
+        <div className="soundtrack-status-row" role="status" aria-live="polite">
+          <span className="soundtrack-status-spinner" aria-hidden="true" />
+          <span>Loading soundtrack details…</span>
+        </div>
+      )}
+
       {/* Error State */}
-      {error && (
+      {!loading && error && (
         <div className="gallery-state-card gallery-error-card" role="alert">
-          <AlertCircle size={26} className="gallery-state-icon" />
+          <AlertCircle size={24} className="gallery-state-icon" />
           <p className="gallery-state-title">Couldn&apos;t load soundtrack data</p>
           <p className="gallery-state-desc">{error}</p>
           <button
@@ -244,84 +180,69 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
 
       {/* Empty State */}
       {!loading && !error && !soundtrack && (
-        <div className="gallery-state-card">
-          <Music size={26} className="gallery-state-icon muted" />
-          <p className="gallery-state-title">No soundtrack available yet</p>
-          <p className="gallery-state-desc">
-            We couldn&apos;t find a verified official soundtrack release for {movieTitle || 'this movie'}.
-          </p>
+        <div className="soundtrack-empty-row">
+          <Music size={18} aria-hidden="true" />
+          <span>
+            No official soundtrack release found for {movieTitle || 'this movie'}.
+          </span>
         </div>
       )}
 
-      {/* Loaded Soundtrack Content */}
+      {/* Compact Refined Soundtrack Container */}
       {!loading && !error && soundtrack && (
-        <div className="soundtrack-shell">
-          {/* Subtle ambient glow tinted by the movie's own album artwork */}
+        <div className="soundtrack-card">
           {showArtwork && (
             <img
               src={soundtrack.artwork}
               alt=""
               aria-hidden="true"
-              className="soundtrack-ambient-glow"
+              className="soundtrack-ambient"
             />
           )}
 
-          {/* Left: Album Overview Panel */}
-          <div className="soundtrack-album-panel">
-            <div className="soundtrack-art-stage">
-              {showArtwork && (
+          {/* Top Row: Square Artwork + Album Info + Spotify Action */}
+          <div className="soundtrack-top">
+            <div className="soundtrack-cover">
+              {showArtwork ? (
                 <img
                   src={soundtrack.artwork}
-                  alt=""
-                  aria-hidden="true"
-                  className="soundtrack-art-shadow"
+                  alt={`${soundtrack.title} album cover`}
+                  className="soundtrack-cover-img"
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setArtworkBroken(true)}
                 />
+              ) : (
+                <div className="soundtrack-cover-fallback" aria-hidden="true">
+                  <Disc3 size={38} />
+                </div>
               )}
-              <div className="soundtrack-art-wrap">
-                {showArtwork ? (
-                  <img
-                    src={soundtrack.artwork}
-                    alt={`${soundtrack.title} album cover`}
-                    className="soundtrack-art-img"
-                    loading="lazy"
-                    decoding="async"
-                    onError={() => setArtworkBroken(true)}
-                  />
-                ) : (
-                  <div className="soundtrack-art-fallback" aria-hidden="true">
-                    <Disc3 size={48} />
-                  </div>
-                )}
-              </div>
             </div>
 
-            <div className="soundtrack-album-info">
-              <span className="soundtrack-eyebrow">Original Soundtrack</span>
-              <h4 className="soundtrack-album-title">{soundtrack.title}</h4>
-              <p className="soundtrack-album-artist">{soundtrack.artist}</p>
-
-              <div className="soundtrack-meta-chips">
-                {soundtrack.release_year ? (
-                  <span className="soundtrack-chip">{soundtrack.release_year}</span>
+            <div className="soundtrack-info">
+              <h4 className="soundtrack-title">{soundtrack.title}</h4>
+              <p className="soundtrack-composer">{soundtrack.artist}</p>
+              <div className="soundtrack-meta">
+                {soundtrack.release_year ? <span>{soundtrack.release_year}</span> : null}
+                {soundtrack.release_year && soundtrack.track_count > 0 ? (
+                  <span className="soundtrack-sep" aria-hidden="true">•</span>
                 ) : null}
                 {soundtrack.track_count > 0 ? (
-                  <span className="soundtrack-chip">
-                    {soundtrack.track_count} tracks
-                  </span>
+                  <span>{soundtrack.track_count} tracks</span>
                 ) : null}
               </div>
 
-              <div className="soundtrack-actions">
+              <div className="soundtrack-links">
                 {hasValidSpotify && (
                   <a
                     href={soundtrack.spotify_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="soundtrack-spotify-btn"
+                    className="soundtrack-spotify-cta"
                   >
-                    <SpotifyIcon size={17} />
+                    <SpotifyIcon size={16} />
                     <span>
-                      {soundtrack.spotify_is_direct ? 'Open on Spotify' : 'Find on Spotify'}
+                      {soundtrack.spotify_is_direct ? 'Open on Spotify' : 'Listen on Spotify'}
                     </span>
                     <ExternalLink size={13} aria-hidden="true" />
                   </a>
@@ -332,9 +253,8 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
                     href={soundtrack.apple_music_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="soundtrack-secondary-btn"
+                    className="soundtrack-apple-link"
                   >
-                    <Music size={14} aria-hidden="true" />
                     <span>Apple Music</span>
                     <ExternalLink size={12} aria-hidden="true" />
                   </a>
@@ -343,101 +263,42 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
             </div>
           </div>
 
-          {/* Right: Cinema-Styled Tracklist */}
+          {/* Compact Tracklist (5 initially, expandable via View All Tracks) */}
           {tracks.length > 0 && (
-            <div className="soundtrack-tracklist-panel">
-              <div className="soundtrack-tracklist-head" aria-hidden="true">
-                <span className="st-col-num">#</span>
-                <span className="st-col-title">Title</span>
-                <span className="st-col-dur">Time</span>
+            <div className="soundtrack-tracks-wrap">
+              <div className="soundtrack-tracks-head" aria-hidden="true">
+                <span className="st-num-col">#</span>
+                <span>Track</span>
+                <span className="st-dur-col">Time</span>
               </div>
 
               <div
-                className={`soundtrack-tracklist ${showAllTracks ? 'is-expanded' : ''}`}
+                className={`soundtrack-tracks ${showAllTracks ? 'is-expanded' : ''}`}
                 role="list"
               >
-                {visibleTracks.map((track, idx) => {
-                  const trackKey = `${track.track_number}-${track.title}-${idx}`;
-                  const isPlaying = playingTrackKey === trackKey;
-                  const canPreview = isSafeHttpUrl(track.preview_url);
-
-                  return (
-                    <div
-                      key={trackKey}
-                      role="listitem"
-                      className={`soundtrack-track-row ${isPlaying ? 'is-playing' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="soundtrack-track-play"
-                        onClick={() => canPreview && handleTogglePreview(track, trackKey)}
-                        disabled={!canPreview}
-                        aria-label={
-                          canPreview
-                            ? isPlaying
-                              ? `Pause preview of ${track.title}`
-                              : `Play preview of ${track.title}`
-                            : `Track ${track.track_number}`
-                        }
-                        title={
-                          canPreview
-                            ? isPlaying
-                              ? 'Pause preview'
-                              : 'Play 30s preview'
-                            : 'Preview unavailable'
-                        }
-                      >
-                        <span className="st-track-num">{track.track_number}</span>
-                        {canPreview && (
-                          <span className="st-track-icon">
-                            {isPlaying ? (
-                              <Pause size={13} fill="currentColor" />
-                            ) : (
-                              <Play size={13} fill="currentColor" />
-                            )}
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="soundtrack-track-meta">
-                        <span className="soundtrack-track-title">
-                          {isPlaying && (
-                            <span className="soundtrack-eq" aria-hidden="true">
-                              <i />
-                              <i />
-                              <i />
-                            </span>
-                          )}
-                          <span>{track.title}</span>
-                        </span>
-                        <span className="soundtrack-track-artist">{track.artist}</span>
-                      </div>
-
-                      <div className="soundtrack-track-right">
-                        {track.duration && (
-                          <span className="soundtrack-track-dur">{track.duration}</span>
-                        )}
-                      </div>
-
-                      {isPlaying && (
-                        <div className="soundtrack-track-progress" aria-hidden="true">
-                          <div
-                            className="soundtrack-track-progress-bar"
-                            style={{ width: `${Math.min(100, progressPct)}%` }}
-                          />
-                        </div>
-                      )}
+                {visibleTracks.map((track, idx) => (
+                  <div
+                    key={`${track.track_number}-${track.title}-${idx}`}
+                    role="listitem"
+                    className="soundtrack-row"
+                  >
+                    <span className="st-num-col st-row-num">{track.track_number}</span>
+                    <div className="st-row-text">
+                      <span className="st-row-title">{track.title}</span>
+                      <span className="st-row-artist">{track.artist}</span>
                     </div>
-                  );
-                })}
+                    <span className="st-dur-col st-row-dur">{track.duration || '—'}</span>
+                  </div>
+                ))}
               </div>
 
               {hasMoreTracks && (
-                <div className="soundtrack-footer">
+                <div className="soundtrack-toggle-wrap">
                   <button
                     type="button"
-                    className="soundtrack-expand-btn"
+                    className="soundtrack-view-all-btn"
                     onClick={() => setShowAllTracks((prev) => !prev)}
+                    aria-expanded={showAllTracks}
                   >
                     {showAllTracks ? (
                       <>
@@ -447,7 +308,7 @@ export default function MovieSoundtrack({ movieId, movieTitle = '', releaseDate 
                     ) : (
                       <>
                         <ChevronDown size={15} />
-                        <span>Show More ({remainingTracks})</span>
+                        <span>View All Tracks ({remainingTracks} more)</span>
                       </>
                     )}
                   </button>
