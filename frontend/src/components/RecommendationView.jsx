@@ -7,10 +7,10 @@ import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 import MovieSoundtrack from './MovieSoundtrack';
 import DirectorSection from './DirectorSection';
+import ReviewsSection from './ReviewsSection';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
-  const [expandedReviews, setExpandedReviews] = useState({});
   const [loadedBackdropUrl, setLoadedBackdropUrl] = useState('');
   const [failedBackdropUrl, setFailedBackdropUrl] = useState('');
 
@@ -98,13 +98,6 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         })).filter(c => Boolean(c.name))
       });
     }
-  };
-
-  const toggleReview = (idx) => {
-    setExpandedReviews(prev => ({
-      ...prev,
-      [idx]: !prev[idx]
-    }));
   };
 
   const headingColor = isDark ? '#ffffff' : '#333333';
@@ -469,163 +462,13 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         />
       )}
 
-      {/* 7. User Reviews Section (Left-aligned IMDb Style) */}
-      <div className="section-container reviews-container" style={{ maxWidth: '1400px', margin: '45px auto 0 auto', padding: '0 20px', width: '100%', boxSizing: 'border-box', textAlign: 'left' }}>
-        <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
-          <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#e50914', fontSize: '28px', fontWeight: 'bold' }}>|</span> User Reviews
-          </h3>
-        </div>
-
-        {reviews && reviews.length > 0 ? (
-          <div className="reviews-table-wrapper" style={{ margin: 0, padding: 0 }}>
-
-            {/* Desktop / Tablet Reviews Table */}
-            <div className="table-responsive reviews-desktop-table" style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%' }}>
-              <table className="table table-bordered table-custom" bordercolor="white" style={{ color: 'white', minWidth: '650px', borderRadius: '12px', overflow: 'hidden' }}>
-                <thead>
-                  <tr style={{ backgroundColor: isDark ? '#1f1f1f' : '#2d2d2d' }}>
-                    <th scope="col" style={{ width: '55%', color: '#ffffff', fontSize: '16px', fontWeight: 'bold', textAlign: 'left', paddingLeft: '16px' }}>
-                      User Comments
-                    </th>
-                    <th scope="col" style={{ width: '22%', color: '#ffffff', fontSize: '16px', fontWeight: 'bold', textAlign: 'center' }}>
-                      Author & Rating
-                    </th>
-                    <th scope="col" style={{ width: '23%', color: '#ffffff', fontSize: '16px', fontWeight: 'bold', textAlign: 'center' }}>
-                      Sentiment Analysis
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reviews.map((rev, i) => {
-                    const isExpanded = !!expandedReviews[i];
-                    const isLong = rev.content && rev.content.length > 220;
-                    const contentToShow = isLong && !isExpanded ? `${rev.content.slice(0, 220)}...` : rev.content;
-
-                    return (
-                      <tr key={i} style={{ backgroundColor: '#e5091485' }}>
-                        <td style={{ textAlign: 'left', padding: '14px 16px', fontSize: '14px', lineHeight: '1.6', color: 'white' }}>
-                          <span>{contentToShow}</span>
-                          {isLong && (
-                            <button
-                              onClick={() => toggleReview(i)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#ffd700',
-                                fontWeight: 'bold',
-                                fontSize: '13px',
-                                cursor: 'pointer',
-                                marginLeft: '6px',
-                                padding: 0,
-                                textDecoration: 'underline'
-                              }}
-                            >
-                              {isExpanded ? 'Show Less' : 'See More'}
-                            </button>
-                          )}
-                        </td>
-                        <td style={{ verticalAlign: 'middle', textAlign: 'center', color: 'white', padding: '10px' }}>
-                          <strong style={{ fontSize: '15px' }}>{rev.author || 'Anonymous'}</strong><br />
-                          <span style={{ color: '#ffd700', fontSize: '15px', fontWeight: 'bold' }}>
-                            ★ {rev.rating || 'N/A'}
-                          </span>
-                        </td>
-                        <td style={{ verticalAlign: 'middle', textAlign: 'center', fontSize: '15px', color: 'white', padding: '10px' }}>
-                          <strong>{rev.sentiment}</strong> :{' '}
-                          <span style={{ fontSize: '22px' }}>
-                            {rev.sentiment === 'Good' ? '😃' : '😔'}
-                          </span>
-                          {rev.confidence && (
-                            <>
-                              <br />
-                              <small style={{ color: '#f8f9fa' }}>({rev.confidence} confident)</small>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile Dedicated Reviews Cards View (Stacking clean cards with 'See More') */}
-            <div className="reviews-mobile-cards">
-              {reviews.map((rev, i) => {
-                const isExpanded = !!expandedReviews[i];
-                const isLong = rev.content && rev.content.length > 160;
-                const contentToShow = isLong && !isExpanded ? `${rev.content.slice(0, 160)}...` : rev.content;
-
-                return (
-                  <div
-                    key={i}
-                    className="review-mobile-card"
-                    style={{
-                      backgroundColor: '#e5091490',
-                      borderRadius: '16px',
-                      padding: '16px',
-                      marginBottom: '14px',
-                      color: 'white',
-                      textAlign: 'left',
-                      boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
-                      border: '1px solid rgba(255,255,255,0.15)'
-                    }}
-                  >
-                    {/* Header with author, rating, sentiment */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', borderBottom: '1px solid rgba(255,255,255,0.2)', paddingBottom: '8px' }}>
-                      <div>
-                        <strong style={{ fontSize: '15px', color: '#ffffff' }}>{rev.author || 'Anonymous'}</strong>
-                        <div style={{ color: '#ffd700', fontSize: '13px', fontWeight: 'bold', marginTop: '2px' }}>
-                          ★ {rev.rating || 'N/A'}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <span style={{ fontSize: '13px', fontWeight: 'bold', backgroundColor: 'rgba(0,0,0,0.4)', padding: '3px 8px', borderRadius: '10px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          {rev.sentiment} {rev.sentiment === 'Good' ? '😃' : '😔'}
-                        </span>
-                        {rev.confidence && (
-                          <div style={{ fontSize: '11px', color: '#f0f0f0', marginTop: '2px' }}>
-                            {rev.confidence}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Review Body with See More */}
-                    <div style={{ fontSize: '14px', lineHeight: '1.6', color: '#ffffff' }}>
-                      {contentToShow}
-                      {isLong && (
-                        <button
-                          onClick={() => toggleReview(i)}
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#ffd700',
-                            fontWeight: 'bold',
-                            fontSize: '13px',
-                            cursor: 'pointer',
-                            marginLeft: '6px',
-                            padding: 0,
-                            textDecoration: 'underline'
-                          }}
-                        >
-                          {isExpanded ? 'Show Less' : 'See More'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-          </div>
-        ) : (
-          <div style={{ color: headingColor, margin: '20px 0' }}>
-            <h4 style={{ color: subtitleColor, fontWeight: 'normal' }}>No reviews available for this movie yet. Stay tuned!</h4>
-          </div>
-        )}
-      </div>
+      {/* 7. Community Reviews Section */}
+      <ReviewsSection
+        key={`reviews-${movie_id || title}`}
+        reviews={reviews}
+        headingColor={headingColor}
+        subtitleColor={subtitleColor}
+      />
 
       {/* 7. Movie Franchise Timeline & Chronological Order */}
       {movie_id && (
