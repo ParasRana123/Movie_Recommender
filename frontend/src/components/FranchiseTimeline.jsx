@@ -378,6 +378,14 @@ export default function FranchiseTimeline({
                         <span className="franchise-viewing-badge">Currently Viewing</span>
                       )}
 
+                      {!isCurrent && (
+                        <span className="fig franchise-hover-fig" aria-hidden="true">
+                          <span className="card-btn btn btn-danger franchise-hover-btn">
+                            Explore Movie
+                          </span>
+                        </span>
+                      )}
+
                       {movie.vote_average ? (
                         <span className="franchise-rating-badge">
                           <Star size={11} fill="#ffd700" color="#ffd700" />
