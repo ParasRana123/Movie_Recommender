@@ -682,8 +682,11 @@ figcaption.img:hover {
 .streaming-meta-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 4px;
+    gap: 12px;
+    width: 100%;
+    padding-top: 14px;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    margin-top: 0;
 }
 
 .streaming-meta-item,
@@ -707,7 +710,73 @@ figcaption.img:hover {
     font-size: 16px;
     font-weight: 700;
     text-align: left;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     transition: color 0.3s ease;
+}
+
+.video-label-icon {
+    color: #e50914;
+    flex-shrink: 0;
+}
+
+/* Director-styled Streaming, Budget, Revenue & Language Card */
+#streaming-platforms .streaming-info-card {
+    flex: 0 0 280px;
+    min-width: 240px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 18px;
+    padding: 20px 22px;
+    margin-top: 26px;
+    align-self: flex-start;
+    box-sizing: border-box;
+}
+
+.streaming-info-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+}
+
+.streaming-meta-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    padding-top: 14px;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    margin-top: 0;
+}
+
+[data-theme="dark"] .streaming-meta-list,
+body.dark-mode .streaming-meta-list {
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.streaming-meta-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+}
+
+.streaming-meta-value {
+    color: #141418;
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .streaming-meta-value,
+body.dark-mode .streaming-meta-value {
+    color: #f4f4f5;
 }
 
 #streaming-platforms .movie-video-iframe {
@@ -1523,30 +1592,66 @@ body.light-mode .watchlist-card {
 .recommended-card-item {
     width: 100% !important;
     max-width: 100% !important;
-    border-radius: 18px;
-    box-shadow: 0 10px 10px rgba(68, 66, 66, 0.3);
+    border-radius: 14px;
+    box-shadow: 0 4px 14px var(--card-shadow);
     overflow: hidden;
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    transition: transform 0.26s ease, box-shadow 0.26s ease, border-color 0.26s ease;
     cursor: pointer;
 }
 
-.recommended-card-item:hover {
+.recommended-card-item:hover,
+.franchise-card:hover:not(.is-current) {
     transform: translateY(-6px);
 }
 
-[data-theme="dark"] .recommended-card-item:hover {
+[data-theme="dark"] .recommended-card-item:hover,
+[data-theme="dark"] .franchise-card:hover:not(.is-current),
+body.dark-mode .franchise-card:hover:not(.is-current) {
+    border-color: rgba(229, 9, 20, 0.55);
     box-shadow: 0 12px 28px rgba(229, 9, 20, 0.3) !important;
 }
 
-[data-theme="light"] .recommended-card-item:hover {
+[data-theme="light"] .recommended-card-item:hover,
+[data-theme="light"] .franchise-card:hover:not(.is-current),
+body.light-mode .franchise-card:hover:not(.is-current) {
+    border-color: rgba(229, 9, 20, 0.45);
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15) !important;
 }
 
-.recommended-card-item img {
-    height: 340px;
+.recommended-card-item .franchise-poster-img {
     width: 100%;
+    height: 100%;
     object-fit: cover;
     display: block;
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.recommended-card-item:hover .franchise-poster-img {
+    transform: scale(1.05);
+}
+
+.recommended-card-item .franchise-rating-badge,
+.franchise-card .franchise-rating-badge {
+    z-index: 2;
+}
+
+.recommended-card-item:hover .fig,
+.franchise-card:hover:not(.is-current) .fig {
+    opacity: 1;
+    backdrop-filter: brightness(40%);
+}
+
+.franchise-hover-fig {
+    z-index: 1;
+    pointer-events: none;
+    transition: opacity 0.35s ease;
+}
+
+.franchise-hover-btn {
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 @media (max-width: 1200px) and (min-width: 769px) {
@@ -1554,18 +1659,12 @@ body.light-mode .watchlist-card {
         grid-template-columns: repeat(4, 1fr) !important;
         gap: 20px !important;
     }
-    .recommended-card-item img {
-        height: 300px !important;
-    }
 }
 
 @media (max-width: 900px) and (min-width: 769px) {
     .movie-content.recommended-content-scroll {
         grid-template-columns: repeat(3, 1fr) !important;
         gap: 16px !important;
-    }
-    .recommended-card-item img {
-        height: 270px !important;
     }
 }
 
@@ -1667,7 +1766,7 @@ body.light-mode .watchlist-card {
         scroll-snap-align: start;
     }
     .recommended-card-item img {
-        height: 230px !important;
+        height: 100% !important;
         width: 100% !important;
         object-fit: cover !important;
     }
@@ -1940,9 +2039,9 @@ body.light-mode .watchlist-card {
     #video-section {
         gap: 16px;
     }
-    #streaming-platforms .providers-container {
-        flex: 0 0 205px;
-        min-width: 185px;
+    #streaming-platforms .streaming-info-card {
+        flex: 0 0 245px;
+        min-width: 220px;
     }
 }
 
@@ -1954,19 +2053,18 @@ body.light-mode .watchlist-card {
     #streaming-platforms .vertical-line {
         display: none;
     }
-    #streaming-platforms .providers-container {
+    #streaming-platforms .streaming-info-card {
         flex: 1 1 auto;
         width: 100%;
-        padding-top: 16px;
-        border-top: 1px solid var(--border-color);
-        align-items: center;
-        text-align: center;
+        min-width: 0;
+        margin-top: 0;
+        align-items: flex-start;
     }
     .streaming_platform {
-        justify-content: center;
+        justify-content: flex-start;
     }
     .streaming-meta-list {
-        align-items: center;
+        align-items: flex-start;
     }
 }
 
