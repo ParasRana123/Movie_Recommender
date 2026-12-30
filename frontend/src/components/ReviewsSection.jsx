@@ -1,8 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowRight, Minus, Star, ThumbsDown, ThumbsUp } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, Minus, Star, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { renderSafeMarkdown } from '../utils/safeMarkdown';
 
+const INITIAL_VISIBLE_REVIEWS = 4;
 const AVATAR_TONE_COUNT = 6;
+
+const SENTIMENT_META = [
+  { key: 'positive', label: 'Positive' },
+  { key: 'negative', label: 'Negative' },
+  { key: 'neutral', label: 'Neutral' }
+];
 
 const getInitials = (name) => {
   const clean = String(name || '').trim();
@@ -45,24 +52,12 @@ const getAvatarUrl = (review) => {
 const normalizeSentiment = (rawSentiment) => {
   const value = String(rawSentiment || '').trim().toLowerCase();
   if (value === 'good' || value === 'positive') {
-    return {
-      key: 'positive',
-      label: 'Positive',
-      rawLabel: rawSentiment ? String(rawSentiment).trim() : 'Positive'
-    };
+    return { key: 'positive', label: 'Positive' };
   }
   if (value === 'bad' || value === 'negative') {
-    return {
-      key: 'negative',
-      label: 'Negative',
-      rawLabel: rawSentiment ? String(rawSentiment).trim() : 'Negative'
-    };
+    return { key: 'negative', label: 'Negative' };
   }
-  return {
-    key: 'neutral',
-    label: 'Neutral',
-    rawLabel: rawSentiment ? String(rawSentiment).trim() : 'Neutral'
-  };
+  return { key: 'neutral', label: 'Neutral' };
 };
 
 const parseConfidencePercent = (rawConfidence) => {
@@ -71,7 +66,18 @@ const parseConfidencePercent = (rawConfidence) => {
   }
   const num = Number.parseFloat(String(rawConfidence).replace('%', '').trim());
   if (!Number.isFinite(num)) return null;
-  return Math.max(0, Math.min(100, num));
+  return Math.round(Math.max(0, Math.min(100, num)));
+};
+
+const getValidRating = (rawRating) => {
+  if (rawRating === null || rawRating === undefined) return '';
+  const text = String(rawRating).trim();
+  if (!text) return '';
+  const lower = text.toLowerCase();
+  if (lower === 'n/a' || lower === 'none' || lower === 'null' || lower === 'unknown') {
+    return '';
+  }
+  return text;
 };
 
 const SentimentIcon = ({ sentimentKey, size = 12 }) => {
@@ -108,183 +114,231 @@ function ReviewerAvatar({ author, avatarUrl }) {
 }
 
 /**
- * Reusable compact AI sentiment overview computed strictly from all review predictions.
+ * Compute sentiment distribution strictly from actual review predictions.
+ */
+function computeSentimentStats(reviews) {
+  const counts = { positive: 0, negative: 0, neutral: 0 };
+  for (let i = 0; i < reviews.length; i += 1) {
+    const { key } = normalizeSentiment(reviews[i]?.sentiment);
+    counts[key] += 1;
+  }
+
+  const total = reviews.length;
+  const toPercent = (count) => (total > 0 ? Math.round((count / total) * 100) : 0);
+
+  return SENTIMENT_META.map((meta) => ({
+    ...meta,
+    count: counts[meta.key],
+    percent: toPercent(counts[meta.key])
+  }));
+}
+
+/**
+ * Single summary card styled like DirectorCard with one stacked distribution bar.
  */
 export function SentimentOverview({ reviews = [] }) {
-  const sentimentStats = useMemo(() => {
-    const counts = { positive: 0, negative: 0, neutral: 0 };
-    for (let i = 0; i < reviews.length; i += 1) {
-      const { key } = normalizeSentiment(reviews[i]?.sentiment);
-      counts[key] += 1;
-    }
-
-    const total = reviews.length;
-    const toPercent = (count) => (total > 0 ? Math.round((count / total) * 100) : 0);
-
-    return [
-      { key: 'positive', label: 'Positive', count: counts.positive, percent: toPercent(counts.positive) },
-      { key: 'negative', label: 'Negative', count: counts.negative, percent: toPercent(counts.negative) },
-      { key: 'neutral', label: 'Neutral', count: counts.neutral, percent: toPercent(counts.neutral) }
-    ];
-  }, [reviews]);
+  const stats = useMemo(() => computeSentimentStats(reviews), [reviews]);
 
   return (
-    <div className="sentiment-overview-grid" aria-label="AI sentiment distribution">
-      {sentimentStats.map((stat) => (
-        <div key={stat.key} className={`sentiment-stat-card is-${stat.key}`}>
-          <div className="sentiment-stat-top">
-            <span className="sentiment-stat-label-wrap">
-              <span className="sentiment-stat-dot" aria-hidden="true" />
-              <span className="sentiment-stat-label">{stat.label}</span>
+    <div
+      className="director-card sentiment-summary-card"
+      aria-label="AI sentiment distribution"
+    >
+      <div className="sentiment-stacked-bar" role="img" aria-label={
+        stats.map((s) => `${s.label}: ${s.percent}% (${s.count})`).join(', ')
+      }>
+        {stats.map((stat) =>
+          stat.count > 0 ? (
+            <div
+              key={stat.key}
+              className={`sentiment-stacked-segment is-${stat.key}`}
+              style={{ flexGrow: stat.count }}
+              title={`${stat.label}: ${stat.percent}% (${stat.count})`}
+            />
+          ) : null
+        )}
+      </div>
+
+      <div className="sentiment-legend-row">
+        {stats.map((stat) => (
+          <div key={stat.key} className={`sentiment-legend-item is-${stat.key}`}>
+            <span className="sentiment-legend-dot" aria-hidden="true" />
+            <span className="sentiment-legend-label">{stat.label}</span>
+            <span className="sentiment-legend-percent">{stat.percent}%</span>
+            <span className="sentiment-legend-count">
+              ({stat.count} {stat.count === 1 ? 'review' : 'reviews'})
             </span>
-            <span className="sentiment-stat-percent">{stat.percent}%</span>
           </div>
-
-          <div className="sentiment-stat-count">
-            {stat.count} {stat.count === 1 ? 'review' : 'reviews'}
-          </div>
-
-          <div
-            className="sentiment-stat-track"
-            role="progressbar"
-            aria-label={`${stat.label} reviews`}
-            aria-valuenow={stat.percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div className="sentiment-stat-fill" style={{ width: `${stat.percent}%` }} />
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
 /**
- * Reusable individual editorial review card with independent Read more / Show less state.
+ * Compact editorial review card: rating beside username, single AI badge,
+ * 3-line clamp with real overflow detection, safe Markdown, no footer/divider.
  */
 export function ReviewCard({ review, isExpanded, onToggleExpand }) {
+  const bodyRef = useRef(null);
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
   const author = review?.author || 'Anonymous';
   const avatarUrl = getAvatarUrl(review);
   const sentiment = normalizeSentiment(review?.sentiment);
   const confidencePct = parseConfidencePercent(review?.confidence);
-  const hasConfidenceText = Boolean(review?.confidence && String(review.confidence).trim());
+  const ratingText = getValidRating(review?.rating);
   const content = typeof review?.content === 'string' ? review.content : '';
-  const isLong = content.length > 260;
-  const ratingText = review?.rating || 'N/A';
+
+  const badgeLabel =
+    confidencePct !== null
+      ? `AI: ${sentiment.label} · ${confidencePct}%`
+      : `AI: ${sentiment.label}`;
+
+  const renderedContent = useMemo(() => renderSafeMarkdown(content), [content]);
+
+  // Measure actual 3-line clamp overflow only while collapsed
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || isExpanded) return undefined;
+
+    const measure = () => {
+      setIsOverflowing(el.scrollHeight > el.clientHeight + 1);
+    };
+
+    const rafId = requestAnimationFrame(measure);
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      observer.observe(el);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (observer) observer.disconnect();
+    };
+  }, [content, isExpanded]);
+
+  const showToggle = isOverflowing || isExpanded;
 
   return (
     <article className="review-card">
-      {/* Top: Reviewer identity & AI Sentiment badge */}
       <header className="review-card-top">
         <div className="review-author-group">
           <ReviewerAvatar author={author} avatarUrl={avatarUrl} />
-          <div className="review-author-meta">
+          <div className="review-author-line">
             <h4 className="review-author-name">{author}</h4>
+            {ratingText && (
+              <span className="review-inline-rating" aria-label={`Rated ${ratingText}`}>
+                <Star size={12.5} className="review-star-icon" aria-hidden="true" />
+                <span>{ratingText}</span>
+              </span>
+            )}
           </div>
         </div>
 
         <span className={`review-sentiment-badge is-${sentiment.key}`}>
-          <SentimentIcon sentimentKey={sentiment.key} size={12} />
-          <span>{sentiment.label}</span>
+          <SentimentIcon sentimentKey={sentiment.key} size={11.5} />
+          <span>{badgeLabel}</span>
         </span>
       </header>
 
-      {/* Middle: Review content with independent 4-line clamp toggle */}
       <div className="review-card-content">
-        <p className={`review-body-text ${isExpanded || !isLong ? 'is-expanded' : 'is-clamped'}`}>
-          {content}
-        </p>
-        {isLong && (
+        <div
+          ref={bodyRef}
+          className={`review-body-text ${isExpanded ? 'is-expanded' : 'is-clamped'}`}
+        >
+          {renderedContent}
+        </div>
+        {showToggle && (
           <button
             type="button"
             className="review-expand-btn"
             aria-expanded={isExpanded}
             onClick={onToggleExpand}
           >
-            {isExpanded ? 'Show less' : 'Read more →'}
+            {isExpanded ? 'Show less' : 'Read more'}
           </button>
         )}
       </div>
-
-      {/* Bottom: User Rating & AI Sentiment Metadata */}
-      <footer className="review-card-footer">
-        <div className="review-meta-col">
-          <span className="review-meta-label">User Rating</span>
-          <span className="review-rating-value">
-            <Star size={14} className="review-star-icon" aria-hidden="true" />
-            <span>{ratingText}</span>
-          </span>
-        </div>
-
-        <div className="review-meta-col is-right">
-          <span className="review-meta-label">AI Sentiment</span>
-          <div className="review-ai-detail">
-            <span className={`review-ai-label is-${sentiment.key}`}>
-              {sentiment.rawLabel}
-            </span>
-            {hasConfidenceText && (
-              <span className="review-confidence-text">
-                {String(review.confidence).trim()} confidence
-              </span>
-            )}
-          </div>
-          {confidencePct !== null && (
-            <div
-              className={`review-confidence-track is-${sentiment.key}`}
-              aria-hidden="true"
-            >
-              <div
-                className="review-confidence-fill"
-                style={{ width: `${confidencePct}%` }}
-              />
-            </div>
-          )}
-        </div>
-      </footer>
     </article>
   );
 }
 
 /**
- * Movie Details preview section: full-dataset sentiment overview + up to previewLimit cards + CTA.
+ * Movie Details Community Reviews section:
+ * - Single Director-styled summary card with stacked bar
+ * - Gallery-styled filter pills (hides sentiments with 0 reviews)
+ * - 2-column compact card grid (1 column on mobile)
+ * - Shows 4 reviews initially with View all reviews (N) / Show less toggle
  */
 export default function ReviewsSection({
   reviews = [],
-  movieTitle = '',
-  movieData = null,
-  previewLimit = 5,
   headingColor,
   subtitleColor
 }) {
-  const [expandedReviews, setExpandedReviews] = useState({});
-  const navigate = useNavigate();
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [showAllReviews, setShowAllReviews] = useState(false);
+  const [expandedKeys, setExpandedKeys] = useState({});
 
-  const reviewList = useMemo(
+  const validReviews = useMemo(
     () => (Array.isArray(reviews) ? reviews.filter((rev) => rev && rev.content) : []),
     [reviews]
   );
 
-  const totalCount = reviewList.length;
-  const visibleReviews =
-    typeof previewLimit === 'number' && previewLimit > 0
-      ? reviewList.slice(0, previewLimit)
-      : reviewList;
-  const hasMoreReviews =
-    Boolean(movieTitle) && typeof previewLimit === 'number' && totalCount > previewLimit;
+  const reviewList = useMemo(
+    () =>
+      validReviews.map((rev, originalIndex) => ({
+        review: rev,
+        key: `${rev.author || 'Anonymous'}-${originalIndex}`,
+        sentimentKey: normalizeSentiment(rev.sentiment).key
+      })),
+    [validReviews]
+  );
 
-  const toggleReview = (idx) => {
-    setExpandedReviews((prev) => ({
-      ...prev,
-      [idx]: !prev[idx]
-    }));
+  const totalCount = reviewList.length;
+
+  const filterTabs = useMemo(() => {
+    const counts = { positive: 0, negative: 0, neutral: 0 };
+    reviewList.forEach((item) => {
+      counts[item.sentimentKey] += 1;
+    });
+
+    const tabs = [{ id: 'all', label: 'All', count: totalCount }];
+    SENTIMENT_META.forEach((meta) => {
+      if (counts[meta.key] > 0) {
+        tabs.push({ id: meta.key, label: meta.label, count: counts[meta.key] });
+      }
+    });
+    return tabs;
+  }, [reviewList, totalCount]);
+
+  // Fall back to 'all' if the previously active sentiment disappears
+  const effectiveFilter = filterTabs.some((t) => t.id === activeFilter)
+    ? activeFilter
+    : 'all';
+
+  const filteredReviews = useMemo(() => {
+    if (effectiveFilter === 'all') return reviewList;
+    return reviewList.filter((item) => item.sentimentKey === effectiveFilter);
+  }, [reviewList, effectiveFilter]);
+
+  const filteredCount = filteredReviews.length;
+  const visibleReviews = showAllReviews
+    ? filteredReviews
+    : filteredReviews.slice(0, INITIAL_VISIBLE_REVIEWS);
+  const hasMoreReviews = filteredCount > INITIAL_VISIBLE_REVIEWS;
+
+  const handleFilterChange = (filterId) => {
+    setActiveFilter(filterId);
+    setShowAllReviews(false);
   };
 
-  const handleViewAllClick = () => {
-    if (!movieTitle) return;
-    navigate(`/movie/${encodeURIComponent(movieTitle)}/reviews`, {
-      state: movieData ? { movieData } : undefined
-    });
+  const toggleReview = (reviewKey) => {
+    setExpandedKeys((prev) => ({
+      ...prev,
+      [reviewKey]: !prev[reviewKey]
+    }));
   };
 
   return (
@@ -293,57 +347,95 @@ export default function ReviewsSection({
       aria-labelledby="community-reviews-heading"
     >
       {/* Section Header */}
-      <div className="section-header-left reviews-header">
-        <div className="reviews-heading-row">
-          <h3
-            id="community-reviews-heading"
-            className="reviews-heading"
-            style={headingColor ? { color: headingColor } : undefined}
+      <div className="reviews-header-row">
+        <div className="section-header-left reviews-header">
+          <div className="reviews-heading-row">
+            <h3
+              id="community-reviews-heading"
+              className="reviews-heading"
+              style={headingColor ? { color: headingColor } : undefined}
+            >
+              <span className="reviews-heading-accent" aria-hidden="true">|</span>
+              Community Reviews
+            </h3>
+            {totalCount > 0 && (
+              <span className="reviews-count-pill" aria-label={`${totalCount} total reviews`}>
+                {totalCount} {totalCount === 1 ? 'review' : 'reviews'}
+              </span>
+            )}
+          </div>
+          <p
+            className="reviews-subtitle"
+            style={subtitleColor ? { color: subtitleColor } : undefined}
           >
-            <span className="reviews-heading-accent" aria-hidden="true">|</span>
-            Community Reviews
-          </h3>
-          {totalCount > 0 && (
-            <span className="reviews-count-pill" aria-label={`${totalCount} total reviews`}>
-              {totalCount} {totalCount === 1 ? 'review' : 'reviews'}
-            </span>
-          )}
+            What movie enthusiasts are saying
+          </p>
         </div>
-        <p
-          className="reviews-subtitle"
-          style={subtitleColor ? { color: subtitleColor } : undefined}
-        >
-          What movie enthusiasts are saying
-        </p>
+
+        {/* Filter Toggle Pills (reusing gallery tab styles) */}
+        {totalCount > 0 && filterTabs.length > 1 && (
+          <div
+            className="gallery-tabs reviews-filter-tabs"
+            role="tablist"
+            aria-label="Filter reviews by sentiment"
+          >
+            {filterTabs.map((tab) => {
+              const isActive = effectiveFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`gallery-tab-btn ${isActive ? 'is-active' : ''}`}
+                  onClick={() => handleFilterChange(tab.id)}
+                >
+                  <span>{tab.label}</span>
+                  <span className="gallery-tab-count">{tab.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {totalCount > 0 ? (
         <>
-          {/* Compact AI Sentiment Overview based on the COMPLETE review dataset */}
-          <SentimentOverview reviews={reviewList} />
+          {/* Single Summary Card styled like About the Director */}
+          <SentimentOverview reviews={validReviews} />
 
-          {/* Preview Review Cards (max 5 on Movie Details page) */}
-          <div className="reviews-cards-list">
-            {visibleReviews.map((rev, idx) => (
+          {/* Compact 2-Column Review Grid (1 column on mobile) */}
+          <div className="reviews-cards-grid">
+            {visibleReviews.map((item) => (
               <ReviewCard
-                key={`${rev.author || 'Anonymous'}-${idx}`}
-                review={rev}
-                isExpanded={Boolean(expandedReviews[idx])}
-                onToggleExpand={() => toggleReview(idx)}
+                key={item.key}
+                review={item.review}
+                isExpanded={Boolean(expandedKeys[item.key])}
+                onToggleExpand={() => toggleReview(item.key)}
               />
             ))}
           </div>
 
-          {/* Centered View All Reviews CTA */}
+          {/* Expand / Collapse Toggle reusing View All Tracks button styling */}
           {hasMoreReviews && (
-            <div className="reviews-view-all-wrap">
+            <div className="soundtrack-toggle-wrap reviews-toggle-wrap">
               <button
                 type="button"
-                className="reviews-view-all-btn"
-                onClick={handleViewAllClick}
+                className="soundtrack-view-all-btn"
+                onClick={() => setShowAllReviews((prev) => !prev)}
+                aria-expanded={showAllReviews}
               >
-                <span>View All {totalCount} Reviews</span>
-                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
+                {showAllReviews ? (
+                  <>
+                    <ChevronUp size={15} aria-hidden="true" />
+                    <span>Show less</span>
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={15} aria-hidden="true" />
+                    <span>View all reviews ({filteredCount})</span>
+                  </>
+                )}
               </button>
             </div>
           )}
