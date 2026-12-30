@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
+import { Calendar, Clock, Star, Bookmark, Check, Video, Clapperboard } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
@@ -290,7 +290,10 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
           <div id="video-section">
             {teaser && teaser !== 'None' && teaser.includes('embed/') && !teaser.endsWith('embed/') && (
               <div className="teaser movie-video-wrapper">
-                <h4 className="video-label" style={{ color: headingColor }}>🎥 Watch the Teaser</h4>
+                <h4 className="video-label" style={{ color: headingColor }}>
+                  <Video size={17} strokeWidth={2} className="video-label-icon" aria-hidden="true" />
+                  <span>Watch the Teaser</span>
+                </h4>
                 <iframe
                   className="movie-video-iframe"
                   src={teaser}
@@ -303,7 +306,10 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
             )}
             {trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/') && (
               <div className="trailer movie-video-wrapper">
-                <h4 className="video-label" style={{ color: headingColor }}>🎬 Watch the Trailer</h4>
+                <h4 className="video-label" style={{ color: headingColor }}>
+                  <Clapperboard size={17} strokeWidth={2} className="video-label-icon" aria-hidden="true" />
+                  <span>Watch the Trailer</span>
+                </h4>
                 <iframe
                   className="movie-video-iframe"
                   src={trailer}
@@ -316,57 +322,62 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
             )}
           </div>
 
-          <div className="vertical-line" />
+          <aside className="director-card streaming-info-card">
+            <div className="streaming-info-group">
+              <span className="director-subsection-label">Streaming On</span>
+              <div className="streaming_platform">
+                {streaming_availability && streaming_availability.length > 0 ? (
+                  streaming_availability.map((rawProv, i) => {
+                    const provName = Array.isArray(rawProv) ? rawProv[0] : (rawProv?.provider_name || 'Watch Online');
+                    const logoUrl = Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || 'https://via.placeholder.com/60?text=Stream');
+                    const watchUrl = Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '');
+                    const targetUrl = getStreamingRedirectUrl(provName, title, watchUrl);
 
-          <div className="providers-container">
-            <h6 className="streaming-heading">Streaming on:</h6>
-            <div className="streaming_platform">
-              {streaming_availability && streaming_availability.length > 0 ? (
-                streaming_availability.map((rawProv, i) => {
-                  const provName = Array.isArray(rawProv) ? rawProv[0] : (rawProv?.provider_name || 'Watch Online');
-                  const logoUrl = Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || 'https://via.placeholder.com/60?text=Stream');
-                  const watchUrl = Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '');
-                  const targetUrl = getStreamingRedirectUrl(provName, title, watchUrl);
-
-                  return (
-                    <a
-                      key={i}
-                      href={targetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="provider"
-                      title={`Watch "${title}" on ${provName}`}
-                    >
-                      <img src={logoUrl} alt={provName} className="provider-logo" />
-                      <p>{provName}</p>
-                    </a>
-                  );
-                })
-              ) : (
-                <p style={{ color: subtitleColor, fontSize: '14px', margin: 0 }}>Check local streaming platforms</p>
-              )}
+                    return (
+                      <a
+                        key={i}
+                        href={targetUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="provider"
+                        title={`Watch "${title}" on ${provName}`}
+                      >
+                        <img src={logoUrl} alt={provName} className="provider-logo" />
+                        <p>{provName}</p>
+                      </a>
+                    );
+                  })
+                ) : (
+                  <p style={{ color: subtitleColor, fontSize: '13.5px', margin: 0 }}>Check local streaming platforms</p>
+                )}
+              </div>
             </div>
 
-            <div className="streaming-meta-list">
-              {budget && budget !== 'N/A' && (
-                <h6 id="budget" className="streaming-meta-item">
-                  <span className="streaming-meta-label">BUDGET:</span> $&nbsp;{budget}
-                </h6>
-              )}
+            {((budget && budget !== 'N/A') || (revenue && revenue !== 'N/A') || original_language) && (
+              <div className="streaming-meta-list">
+                {budget && budget !== 'N/A' && (
+                  <div className="streaming-meta-row">
+                    <span className="director-subsection-label">Budget</span>
+                    <span className="streaming-meta-value">$&nbsp;{budget}</span>
+                  </div>
+                )}
 
-              {revenue && revenue !== 'N/A' && (
-                <h6 id="budget" className="streaming-meta-item">
-                  <span className="streaming-meta-label">REVENUE:</span> $&nbsp;{revenue}
-                </h6>
-              )}
+                {revenue && revenue !== 'N/A' && (
+                  <div className="streaming-meta-row">
+                    <span className="director-subsection-label">Revenue</span>
+                    <span className="streaming-meta-value">$&nbsp;{revenue}</span>
+                  </div>
+                )}
 
-              {original_language && (
-                <h6 id="budget" className="streaming-meta-item">
-                  <span className="streaming-meta-label">ORIGINAL LANGUAGE:</span> &nbsp;{original_language}
-                </h6>
-              )}
-            </div>
-          </div>
+                {original_language && (
+                  <div className="streaming-meta-row">
+                    <span className="director-subsection-label">Original Language</span>
+                    <span className="streaming-meta-value">{original_language}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
         </div>
       </section>
 
