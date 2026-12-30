@@ -133,11 +133,19 @@ function parseInlineMarkdown(text, keyPrefix = 'md', depth = 0) {
 /**
  * Safely renders review text supporting common inline Markdown without raw HTML.
  * Raw HTML tags are rendered strictly as escaped text nodes by React.
+ * Pass `{ collapseBlankLines: true }` for clamped previews so "…" never sits alone on an empty line.
  */
-export function renderSafeMarkdown(rawText) {
+export function renderSafeMarkdown(rawText, { collapseBlankLines = false } = {}) {
   if (!rawText || typeof rawText !== 'string') return null;
 
-  const normalized = rawText.replace(/\r\n/g, '\n');
+  let normalized = rawText.replace(/\r\n/g, '\n');
+  if (collapseBlankLines) {
+    normalized = normalized
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join('\n');
+  }
   const lines = normalized.split('\n');
   const elements = [];
 

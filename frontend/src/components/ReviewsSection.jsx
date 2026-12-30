@@ -138,6 +138,9 @@ function computeSentimentStats(reviews) {
  */
 export function SentimentOverview({ reviews = [] }) {
   const stats = useMemo(() => computeSentimentStats(reviews), [reviews]);
+  const legendStats = stats.filter(
+    (stat) => !(stat.key === 'neutral' && stat.count === 0)
+  );
 
   return (
     <div
@@ -145,7 +148,7 @@ export function SentimentOverview({ reviews = [] }) {
       aria-label="AI sentiment distribution"
     >
       <div className="sentiment-stacked-bar" role="img" aria-label={
-        stats.map((s) => `${s.label}: ${s.percent}% (${s.count})`).join(', ')
+        legendStats.map((s) => `${s.label}: ${s.percent}% (${s.count})`).join(', ')
       }>
         {stats.map((stat) =>
           stat.count > 0 ? (
@@ -160,7 +163,7 @@ export function SentimentOverview({ reviews = [] }) {
       </div>
 
       <div className="sentiment-legend-row">
-        {stats.map((stat) => (
+        {legendStats.map((stat) => (
           <div key={stat.key} className={`sentiment-legend-item is-${stat.key}`}>
             <span className="sentiment-legend-dot" aria-hidden="true" />
             <span className="sentiment-legend-label">{stat.label}</span>
@@ -195,7 +198,10 @@ export function ReviewCard({ review, isExpanded, onToggleExpand }) {
       ? `AI: ${sentiment.label} · ${confidencePct}%`
       : `AI: ${sentiment.label}`;
 
-  const renderedContent = useMemo(() => renderSafeMarkdown(content), [content]);
+  const renderedContent = useMemo(
+    () => renderSafeMarkdown(content, { collapseBlankLines: !isExpanded }),
+    [content, isExpanded]
+  );
 
   // Measure actual 3-line clamp overflow only while collapsed
   useEffect(() => {
@@ -207,6 +213,7 @@ export function ReviewCard({ review, isExpanded, onToggleExpand }) {
     };
 
     const rafId = requestAnimationFrame(measure);
+    const timeoutId = setTimeout(measure, 0);
     let observer = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(measure);
@@ -215,9 +222,10 @@ export function ReviewCard({ review, isExpanded, onToggleExpand }) {
 
     return () => {
       cancelAnimationFrame(rafId);
+      clearTimeout(timeoutId);
       if (observer) observer.disconnect();
     };
-  }, [content, isExpanded]);
+  }, [renderedContent, isExpanded]);
 
   const showToggle = isOverflowing || isExpanded;
 
