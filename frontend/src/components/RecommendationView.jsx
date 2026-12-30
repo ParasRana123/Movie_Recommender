@@ -6,10 +6,10 @@ import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 import MovieSoundtrack from './MovieSoundtrack';
+import DirectorSection from './DirectorSection';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
-  const [isDirectorBioExpanded, setIsDirectorBioExpanded] = useState(false);
   const [expandedReviews, setExpandedReviews] = useState({});
   const [loadedBackdropUrl, setLoadedBackdropUrl] = useState('');
   const [failedBackdropUrl, setFailedBackdropUrl] = useState('');
@@ -43,6 +43,8 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     director_name,
     director_image,
     director_bio,
+    director_roles = [],
+    director_notable_works = [],
     casts = [],
     reviews = [],
     recommended_movies = []
@@ -445,56 +447,16 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
       )}
 
-      {/* 5. About The Director (Left-aligned IMDb Style Card - Full Width) */}
-      <div className="section-container" style={{ maxWidth: '1400px', margin: '45px auto 0 auto', padding: '0 20px', width: '100%', boxSizing: 'border-box' }}>
-        <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
-          <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#e50914', fontSize: '28px', fontWeight: 'bold' }}>|</span> About the Director
-          </h3>
-        </div>
-
-        <div className="director-section" style={{ width: '100%', maxWidth: '100%', margin: '0 0 30px 0', boxSizing: 'border-box' }}>
-          {director_image && (
-            <div className="director-image">
-              <img
-                src={director_image}
-                alt={`Director ${director_name}`}
-                onError={(e) => { e.target.src = 'https://via.placeholder.com/220x280?text=No+Photo'; }}
-              />
-            </div>
-          )}
-          <div className="director-info">
-            <h2>Director: {director_name || 'Unknown'}</h2>
-            <div className="director-bio-container">
-              <p style={{ margin: 0 }}>
-                <strong>Bio: </strong>
-                {director_bio && director_bio.length > 280 && !isDirectorBioExpanded
-                  ? `${director_bio.slice(0, 280)}...`
-                  : (director_bio || 'Biography not available for this director.')}
-                {director_bio && director_bio.length > 280 && (
-                  <button
-                    onClick={() => setIsDirectorBioExpanded(!isDirectorBioExpanded)}
-                    className="read-more-btn"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#e50914',
-                      fontWeight: 'bold',
-                      fontSize: '14px',
-                      cursor: 'pointer',
-                      marginLeft: '6px',
-                      padding: 0,
-                      textDecoration: 'underline'
-                    }}
-                  >
-                    {isDirectorBioExpanded ? 'Show Less' : 'See More'}
-                  </button>
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      {/* 5. About The Director (Editorial Filmmaker Profile) */}
+      <DirectorSection
+        key={`director-${movie_id || director_name}`}
+        directorName={director_name}
+        directorImage={director_image}
+        directorBio={director_bio}
+        directorRoles={director_roles}
+        notableWorks={director_notable_works}
+        headingColor={headingColor}
+      />
 
       {/* 6. Soundtrack & Music Section */}
       {movie_id && (
