@@ -4115,6 +4115,118 @@ body.light-mode .movie-hero-moment-fg {
     filter: brightness(1) contrast(1.03) saturate(1.04);
 }
 
+/* Light Mode Hero Typography, Chips, Rating Pill & Responsive Overrides */
+[data-theme="light"] .movie-hero-details#details,
+body.light-mode .movie-hero-details#details {
+    color: #18181b !important;
+}
+
+[data-theme="light"] .movie-hero-title,
+body.light-mode .movie-hero-title {
+    color: #141418 !important;
+    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.55);
+}
+
+[data-theme="light"] .movie-hero-genre-chip,
+body.light-mode .movie-hero-genre-chip {
+    color: #27272a;
+    background: rgba(255, 255, 255, 0.78);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .movie-hero-meta,
+body.light-mode .movie-hero-meta {
+    color: #3f3f46;
+}
+
+[data-theme="light"] .movie-hero-meta-dot,
+body.light-mode .movie-hero-meta-dot {
+    color: rgba(24, 24, 27, 0.38);
+}
+
+[data-theme="light"] .movie-hero-status-badge,
+body.light-mode .movie-hero-status-badge {
+    color: #18181b;
+    background: rgba(255, 255, 255, 0.84);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .movie-hero-status-dot.is-released,
+body.light-mode .movie-hero-status-dot.is-released {
+    background-color: #16a34a;
+    box-shadow: 0 0 6px rgba(22, 163, 74, 0.55);
+}
+
+[data-theme="light"] .movie-hero-rating,
+body.light-mode .movie-hero-rating {
+    background: rgba(255, 255, 255, 0.86);
+    border-color: rgba(217, 119, 6, 0.35);
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .movie-hero-rating-score,
+body.light-mode .movie-hero-rating-score {
+    color: #b45309;
+}
+
+[data-theme="light"] .movie-hero-rating-scale,
+[data-theme="light"] .movie-hero-rating-votes,
+body.light-mode .movie-hero-rating-scale,
+body.light-mode .movie-hero-rating-votes {
+    color: #52525b;
+}
+
+[data-theme="light"] .movie-hero-overview-label,
+body.light-mode .movie-hero-overview-label {
+    color: #52525b !important;
+    text-shadow: none !important;
+}
+
+[data-theme="light"] .movie-hero-overview,
+body.light-mode .movie-hero-overview {
+    color: #27272a;
+}
+
+[data-theme="light"] .movie-hero-watchlist-btn,
+body.light-mode .movie-hero-watchlist-btn {
+    box-shadow: 0 8px 20px rgba(229, 9, 20, 0.28);
+}
+
+[data-theme="light"] .movie-hero-watchlist-btn.is-saved,
+body.light-mode .movie-hero-watchlist-btn.is-saved {
+    box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28);
+}
+
+@media (max-width: 1024px) {
+    [data-theme="light"] .movie-hero-overlay-left,
+    body.light-mode .movie-hero-overlay-left {
+        background: linear-gradient(
+            90deg,
+            #f7f8fa 0%,
+            rgba(247, 248, 250, 0.94) 38%,
+            rgba(247, 248, 250, 0.68) 64%,
+            rgba(247, 248, 250, 0.22) 100%
+        );
+    }
+}
+
+@media (max-width: 768px) {
+    [data-theme="light"] .movie-hero-right-img,
+    body.light-mode .movie-hero-right-img {
+        filter: brightness(0.95) contrast(1.03) saturate(1.04);
+    }
+    [data-theme="light"] .movie-hero-overlay-left,
+    body.light-mode .movie-hero-overlay-left {
+        background: linear-gradient(
+            180deg,
+            rgba(247, 248, 250, 0.08) 0%,
+            rgba(247, 248, 250, 0.42) 36%,
+            rgba(255, 255, 255, 0.92) 62%,
+            #ffffff 86%
+        );
+    }
+}
+
 /* =========================================================
    SOUNDTRACK & MUSIC SECTION (COMPACT CINEMATIC CARD)
    ========================================================= */
