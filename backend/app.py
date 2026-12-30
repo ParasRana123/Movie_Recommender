@@ -332,17 +332,71 @@ def fetch_movie_full_data(movie_title_or_id):
         director = next((crew for crew in movie_data.get("credits", {}).get("crew", []) if crew.get("job") == "Director"), {})
         director_name = director.get("name", "Unknown")
         director_id = director.get("id")
-        director_image = f"https://image.tmdb.org/t/p/w300{director.get('profile_path')}" if director.get('profile_path') else "https://via.placeholder.com/300"
+        director_image = (
+            f"https://image.tmdb.org/t/p/w500{director.get('profile_path')}"
+            if director.get('profile_path')
+            else ""
+        )
         director_bio = "Biography not available."
         director_birthplace = "Unknown"
+        director_roles = ["Director"] if director_name and director_name != "Unknown" else []
+        director_notable_works = []
 
         if director_id:
             try:
-                r_dir = http_session.get(f"{TMDB_BASE_URL}/person/{director_id}?api_key={TMDB_API_KEY}", timeout=3)
+                r_dir = http_session.get(
+                    f"{TMDB_BASE_URL}/person/{director_id}?api_key={TMDB_API_KEY}&append_to_response=movie_credits",
+                    timeout=3
+                )
                 if r_dir.status_code == 200:
                     d_data = r_dir.json()
                     director_bio = d_data.get("biography") or director_bio
                     director_birthplace = d_data.get("place_of_birth") or director_birthplace
+
+                    movie_credits = d_data.get("movie_credits") or {}
+                    crew_credits = movie_credits.get("crew") or []
+                    cast_credits = movie_credits.get("cast") or []
+
+                    # Derive verified professional roles from actual TMDB credits
+                    roles = ["Director"]
+                    crew_jobs = {str(c.get("job", "")).strip() for c in crew_credits}
+                    if crew_jobs & {"Producer", "Executive Producer"}:
+                        roles.append("Producer")
+                    if crew_jobs & {"Screenplay", "Writer", "Story"}:
+                        roles.append("Screenwriter")
+                    has_acting_credit = any(
+                        str(c.get("character", "")).strip().lower() not in {"", "self", "himself", "herself"}
+                        for c in cast_credits
+                    )
+                    if has_acting_credit:
+                        roles.append("Actor")
+                    director_roles = roles[:4]
+
+                    # Top notable directed films (excluding the currently viewed movie)
+                    directed_films = [
+                        c for c in crew_credits
+                        if c.get("job") == "Director" and (c.get("title") or c.get("original_title"))
+                    ]
+                    directed_films.sort(
+                        key=lambda x: (x.get("vote_count") or 0, x.get("popularity") or 0),
+                        reverse=True
+                    )
+                    seen_work_titles = {str(title).strip().lower()} if title else set()
+                    for film in directed_films:
+                        if film.get("id") and movie_id and str(film.get("id")) == str(movie_id):
+                            continue
+                        film_title = (film.get("title") or film.get("original_title") or "").strip()
+                        if not film_title or film_title.lower() in seen_work_titles:
+                            continue
+                        seen_work_titles.add(film_title.lower())
+                        rel = str(film.get("release_date") or "")
+                        director_notable_works.append({
+                            "id": film.get("id"),
+                            "title": film_title,
+                            "release_year": rel.split("-")[0] if rel else ""
+                        })
+                        if len(director_notable_works) >= 5:
+                            break
             except Exception as e:
                 logging.warning(f"Error fetching director bio: {e}")
 
@@ -412,10 +466,13 @@ def fetch_movie_full_data(movie_title_or_id):
             'budget': budget,
             'revenue': revenue,
             'original_language': original_language,
+            'director_id': director_id,
             'director_name': director_name,
             'director_image': director_image,
             'director_bio': director_bio,
-            'director_birthplace': director_birthplace
+            'director_birthplace': director_birthplace,
+            'director_roles': director_roles,
+            'director_notable_works': director_notable_works
         }
 
     except Exception as e:
