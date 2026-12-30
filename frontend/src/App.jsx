@@ -7,6 +7,7 @@ import Toast from './components/Toast';
 
 import HomePage from './pages/HomePage';
 import MovieDetailsPage from './pages/MovieDetailsPage';
+import AllReviewsPage from './pages/AllReviewsPage';
 import ActorPage from './pages/ActorPage';
 import WatchlistPage from './pages/WatchlistPage';
 import GenresPage from './pages/GenresPage';
@@ -23,6 +24,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/movie/:movieTitle" element={<MovieDetailsPage />} />
+              <Route path="/movie/:movieTitle/reviews" element={<AllReviewsPage />} />
               <Route path="/actor/:actorId" element={<ActorPage />} />
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/genres" element={<GenresPage />} />
