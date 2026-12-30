@@ -100,6 +100,35 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     }
   };
 
+  const formatTitleCase = (rawTitle) => {
+    if (!rawTitle || typeof rawTitle !== 'string') return '';
+    const minorWords = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'nor', 'of', 'on', 'or', 'so', 'the', 'to', 'up', 'via', 'vs', 'vs.']);
+    const romanOrAcronyms = new Set(['ii', 'iii', 'iv', 'vi', 'vii', 'viii', 'ix', 'xi', 'xii', 'mcu', 'dcu', 'dc', 'tv', '3d', 'fbi', 'cia', 'usa', 'uk', 'ai', 'vip']);
+    const words = rawTitle.trim().split(/\s+/);
+    return words
+      .map((word, index) => {
+        const lower = word.toLowerCase();
+        const prev = index > 0 ? words[index - 1] : '';
+        const startsClause = index === 0 || prev.endsWith(':') || prev.endsWith('-') || prev === '–' || prev === '—';
+        if (romanOrAcronyms.has(lower)) return word.toUpperCase();
+        if (!startsClause && minorWords.has(lower)) return lower;
+        return lower.replace(/(^|[-/'(])([a-z])/g, (_, prefix, ch) => `${prefix}${ch.toUpperCase()}`);
+      })
+      .join(' ');
+  };
+
+  const getCardRating = (rawRating) => {
+    const num = Number.parseFloat(rawRating);
+    if (!Number.isFinite(num) || num <= 0) return '';
+    return num.toFixed(1);
+  };
+
+  const getCardYear = (movie) => {
+    if (movie?.release_year) return String(movie.release_year).slice(0, 4);
+    if (movie?.release_date) return String(movie.release_date).slice(0, 4);
+    return '';
+  };
+
   const headingColor = isDark ? '#ffffff' : '#333333';
   const subtitleColor = isDark ? '#aaaaaa' : '#777777';
 
@@ -493,34 +522,71 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
           </div>
 
           <div className="movie-content recommended-content-scroll">
-            {recMoviesList.map((m, idx) => (
-              <div
-                key={idx}
-                className="card recommended-card-item"
-                title={m.title}
-                onClick={() => {
-                  if (onSelectRecommendedMovie) {
-                    onSelectRecommendedMovie(m.title);
-                  }
-                }}
-              >
-                <div className="imghvr">
-                  <img
-                    className="card-img-top"
-                    alt={`${m.title} - poster`}
-                    src={m.poster || 'https://via.placeholder.com/240x360?text=No+Poster'}
-                  />
-                  <figcaption className="fig">
-                    <button className="card-btn btn btn-danger"> Explore Movie </button>
-                  </figcaption>
+            {recMoviesList.map((m, idx) => {
+              const rawTitle = m?.title || '';
+              const displayTitle = m?.original_title || formatTitleCase(rawTitle);
+              const cardRating = getCardRating(m?.vote_average);
+              const cardYear = getCardYear(m);
+
+              return (
+                <div
+                  key={`${rawTitle}-${idx}`}
+                  role="button"
+                  tabIndex={0}
+                  className="franchise-card recommended-card-item"
+                  title={displayTitle}
+                  onClick={() => {
+                    if (onSelectRecommendedMovie) {
+                      onSelectRecommendedMovie(rawTitle);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.key === 'Enter' || e.key === ' ') && onSelectRecommendedMovie) {
+                      e.preventDefault();
+                      onSelectRecommendedMovie(rawTitle);
+                    }
+                  }}
+                >
+                  <div className="franchise-poster-wrap imghvr">
+                    <img
+                      className="franchise-poster-img"
+                      alt={`${displayTitle} poster`}
+                      src={m.poster || 'https://via.placeholder.com/240x360?text=No+Poster'}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <figcaption className="fig">
+                      <button
+                        type="button"
+                        className="card-btn btn btn-danger"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onSelectRecommendedMovie) {
+                            onSelectRecommendedMovie(rawTitle);
+                          }
+                        }}
+                      >
+                        Explore Movie
+                      </button>
+                    </figcaption>
+                    {cardRating && (
+                      <span className="franchise-rating-badge">
+                        <Star size={11} fill="#ffd700" color="#ffd700" aria-hidden="true" />
+                        <span>{cardRating}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="franchise-card-body">
+                    <h5 className="franchise-card-title">{displayTitle}</h5>
+                    {cardYear && (
+                      <div className="franchise-card-meta">
+                        <span>{cardYear}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="card-body" style={{ padding: '14px 10px', textAlign: 'center' }}>
-                  <h5 className="card-title" style={{ fontSize: '15px', fontWeight: 'bold', margin: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {m.title}
-                  </h5>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
