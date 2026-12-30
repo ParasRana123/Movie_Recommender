@@ -1,10 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
-import { fetchMovieImages } from '../api/movieApi';
-import { pickContrastingHeroStill } from '../utils/imageContrast';
 import MovieImageGallery from './MovieImageGallery';
 import FranchiseTimeline from './FranchiseTimeline';
 import MovieSoundtrack from './MovieSoundtrack';
@@ -15,51 +13,10 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const [expandedReviews, setExpandedReviews] = useState({});
   const [loadedBackdropUrl, setLoadedBackdropUrl] = useState('');
   const [failedBackdropUrl, setFailedBackdropUrl] = useState('');
-  const [iconicMomentState, setIconicMomentState] = useState({ movieId: null, url: null });
-  const [loadedMomentUrl, setLoadedMomentUrl] = useState('');
-  const [failedMomentUrl, setFailedMomentUrl] = useState('');
 
   const navigate = useNavigate();
   const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
   const { isDark } = useTheme();
-
-  const currentMovieId = movieData?.movie_id;
-  const currentHeroBackdrop = movieData?.backdrop;
-  const currentPoster = movieData?.poster;
-
-  // Reuse cached TMDB images and pick the still with strongest visual & brightness contrast
-  // against the right-side hero backdrop (dark right -> lighter left, light right -> darker left).
-  useEffect(() => {
-    if (!currentMovieId) return undefined;
-    let cancelled = false;
-
-    fetchMovieImages(currentMovieId)
-      .then(async (data) => {
-        if (cancelled) return;
-        const backdrops = Array.isArray(data?.backdrops) ? data.backdrops : [];
-        const chosen = await pickContrastingHeroStill({
-          backdrops,
-          heroBackdropUrl: currentHeroBackdrop,
-          posterUrl: currentPoster,
-        });
-
-        if (!cancelled) {
-          setIconicMomentState({
-            movieId: currentMovieId,
-            url: chosen?.thumbnail || chosen?.full || null,
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setIconicMomentState({ movieId: currentMovieId, url: null });
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentMovieId, currentHeroBackdrop, currentPoster]);
 
   if (!movieData) return null;
 
@@ -170,9 +127,9 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   const normalizedGenres = Array.isArray(genres)
     ? genres.map((g) => (typeof g === 'string' ? g.trim() : g?.name)).filter(Boolean)
     : String(genres_str || genres || '')
-        .split(',')
-        .map((g) => g.trim())
-        .filter(Boolean);
+      .split(',')
+      .map((g) => g.trim())
+      .filter(Boolean);
 
   const numericRating = Number.parseFloat(vote_average);
   const formattedRating = Number.isFinite(numericRating)
@@ -185,19 +142,9 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
   );
   const isBackdropLoaded = Boolean(hasDistinctBackdrop && loadedBackdropUrl === backdrop);
 
-  // Pick a distinct textless iconic movie still (falls back gracefully to poster)
-  const selectedMomentUrl =
-    iconicMomentState.movieId === movie_id &&
-    iconicMomentState.url &&
-    failedMomentUrl !== iconicMomentState.url
-      ? iconicMomentState.url
-      : null;
-  const displayMomentSrc = selectedMomentUrl || poster;
-  const isMomentReady = !selectedMomentUrl || loadedMomentUrl === selectedMomentUrl;
-
   return (
     <div>
-      {/* 1. Cinematic Hero Banner */}
+      {/* 1. Editorial Cinematic Hero Banner */}
       <section id="mycontent" className="movie-hero">
         <div className="movie-hero-backdrop-wrap" aria-hidden="true">
           {/* Soft ambient fallback layer (prevents flash & covers movies without a backdrop) */}
@@ -227,32 +174,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         </div>
 
         <div id="mcontent" className="movie-hero-inner">
-          {/* Left-Side Iconic Movie Moment Window (2:3) */}
-          <div className="movie-hero-poster-wrap">
-            <img
-              className="movie-hero-poster movie-hero-poster-base"
-              src={poster}
-              alt=""
-              aria-hidden="true"
-            />
-            <img
-              key={displayMomentSrc}
-              className={`movie-hero-poster movie-hero-moment-fg ${
-                isMomentReady ? 'is-loaded' : ''
-              }`}
-              src={displayMomentSrc}
-              alt={`Iconic scene from ${title}`}
-              decoding="async"
-              onLoad={() => {
-                if (selectedMomentUrl) setLoadedMomentUrl(selectedMomentUrl);
-              }}
-              onError={() => {
-                if (selectedMomentUrl) setFailedMomentUrl(selectedMomentUrl);
-              }}
-            />
-          </div>
-
-          {/* Movie Details & Actions */}
+          {/* Editorial Movie Details & Actions (image-less left stage) */}
           <div id="details" className="movie-hero-details">
             <h1 id="title" className="movie-hero-title">
               {title}
