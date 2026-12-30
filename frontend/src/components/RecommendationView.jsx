@@ -462,10 +462,13 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         />
       )}
 
-      {/* 7. Community Reviews Section */}
+      {/* 7. Community Reviews Section (Preview: 5 reviews + full-dataset AI sentiment) */}
       <ReviewsSection
         key={`reviews-${movie_id || title}`}
         reviews={reviews}
+        movieTitle={title}
+        movieData={movieData}
+        previewLimit={5}
         headingColor={headingColor}
         subtitleColor={subtitleColor}
       />

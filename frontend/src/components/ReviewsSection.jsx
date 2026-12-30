@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Minus, Star, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Minus, Star, ThumbsDown, ThumbsUp } from 'lucide-react';
 
 const AVATAR_TONE_COUNT = 6;
 
@@ -106,8 +107,158 @@ function ReviewerAvatar({ author, avatarUrl }) {
   );
 }
 
-export default function ReviewsSection({ reviews = [], headingColor, subtitleColor }) {
+/**
+ * Reusable compact AI sentiment overview computed strictly from all review predictions.
+ */
+export function SentimentOverview({ reviews = [] }) {
+  const sentimentStats = useMemo(() => {
+    const counts = { positive: 0, negative: 0, neutral: 0 };
+    for (let i = 0; i < reviews.length; i += 1) {
+      const { key } = normalizeSentiment(reviews[i]?.sentiment);
+      counts[key] += 1;
+    }
+
+    const total = reviews.length;
+    const toPercent = (count) => (total > 0 ? Math.round((count / total) * 100) : 0);
+
+    return [
+      { key: 'positive', label: 'Positive', count: counts.positive, percent: toPercent(counts.positive) },
+      { key: 'negative', label: 'Negative', count: counts.negative, percent: toPercent(counts.negative) },
+      { key: 'neutral', label: 'Neutral', count: counts.neutral, percent: toPercent(counts.neutral) }
+    ];
+  }, [reviews]);
+
+  return (
+    <div className="sentiment-overview-grid" aria-label="AI sentiment distribution">
+      {sentimentStats.map((stat) => (
+        <div key={stat.key} className={`sentiment-stat-card is-${stat.key}`}>
+          <div className="sentiment-stat-top">
+            <span className="sentiment-stat-label-wrap">
+              <span className="sentiment-stat-dot" aria-hidden="true" />
+              <span className="sentiment-stat-label">{stat.label}</span>
+            </span>
+            <span className="sentiment-stat-percent">{stat.percent}%</span>
+          </div>
+
+          <div className="sentiment-stat-count">
+            {stat.count} {stat.count === 1 ? 'review' : 'reviews'}
+          </div>
+
+          <div
+            className="sentiment-stat-track"
+            role="progressbar"
+            aria-label={`${stat.label} reviews`}
+            aria-valuenow={stat.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="sentiment-stat-fill" style={{ width: `${stat.percent}%` }} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Reusable individual editorial review card with independent Read more / Show less state.
+ */
+export function ReviewCard({ review, isExpanded, onToggleExpand }) {
+  const author = review?.author || 'Anonymous';
+  const avatarUrl = getAvatarUrl(review);
+  const sentiment = normalizeSentiment(review?.sentiment);
+  const confidencePct = parseConfidencePercent(review?.confidence);
+  const hasConfidenceText = Boolean(review?.confidence && String(review.confidence).trim());
+  const content = typeof review?.content === 'string' ? review.content : '';
+  const isLong = content.length > 260;
+  const ratingText = review?.rating || 'N/A';
+
+  return (
+    <article className="review-card">
+      {/* Top: Reviewer identity & AI Sentiment badge */}
+      <header className="review-card-top">
+        <div className="review-author-group">
+          <ReviewerAvatar author={author} avatarUrl={avatarUrl} />
+          <div className="review-author-meta">
+            <h4 className="review-author-name">{author}</h4>
+          </div>
+        </div>
+
+        <span className={`review-sentiment-badge is-${sentiment.key}`}>
+          <SentimentIcon sentimentKey={sentiment.key} size={12} />
+          <span>{sentiment.label}</span>
+        </span>
+      </header>
+
+      {/* Middle: Review content with independent 4-line clamp toggle */}
+      <div className="review-card-content">
+        <p className={`review-body-text ${isExpanded || !isLong ? 'is-expanded' : 'is-clamped'}`}>
+          {content}
+        </p>
+        {isLong && (
+          <button
+            type="button"
+            className="review-expand-btn"
+            aria-expanded={isExpanded}
+            onClick={onToggleExpand}
+          >
+            {isExpanded ? 'Show less' : 'Read more →'}
+          </button>
+        )}
+      </div>
+
+      {/* Bottom: User Rating & AI Sentiment Metadata */}
+      <footer className="review-card-footer">
+        <div className="review-meta-col">
+          <span className="review-meta-label">User Rating</span>
+          <span className="review-rating-value">
+            <Star size={14} className="review-star-icon" aria-hidden="true" />
+            <span>{ratingText}</span>
+          </span>
+        </div>
+
+        <div className="review-meta-col is-right">
+          <span className="review-meta-label">AI Sentiment</span>
+          <div className="review-ai-detail">
+            <span className={`review-ai-label is-${sentiment.key}`}>
+              {sentiment.rawLabel}
+            </span>
+            {hasConfidenceText && (
+              <span className="review-confidence-text">
+                {String(review.confidence).trim()} confidence
+              </span>
+            )}
+          </div>
+          {confidencePct !== null && (
+            <div
+              className={`review-confidence-track is-${sentiment.key}`}
+              aria-hidden="true"
+            >
+              <div
+                className="review-confidence-fill"
+                style={{ width: `${confidencePct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </footer>
+    </article>
+  );
+}
+
+/**
+ * Movie Details preview section: full-dataset sentiment overview + up to previewLimit cards + CTA.
+ */
+export default function ReviewsSection({
+  reviews = [],
+  movieTitle = '',
+  movieData = null,
+  previewLimit = 5,
+  headingColor,
+  subtitleColor
+}) {
   const [expandedReviews, setExpandedReviews] = useState({});
+  const navigate = useNavigate();
 
   const reviewList = useMemo(
     () => (Array.isArray(reviews) ? reviews.filter((rev) => rev && rev.content) : []),
@@ -115,45 +266,25 @@ export default function ReviewsSection({ reviews = [], headingColor, subtitleCol
   );
 
   const totalCount = reviewList.length;
-
-  // Derive aggregate sentiment distribution strictly from actual review predictions
-  const sentimentStats = useMemo(() => {
-    const counts = { positive: 0, negative: 0, neutral: 0 };
-    for (let i = 0; i < reviewList.length; i += 1) {
-      const { key } = normalizeSentiment(reviewList[i].sentiment);
-      counts[key] += 1;
-    }
-
-    const total = reviewList.length;
-    const toPercent = (count) => (total > 0 ? Math.round((count / total) * 100) : 0);
-
-    return [
-      {
-        key: 'positive',
-        label: 'Positive',
-        count: counts.positive,
-        percent: toPercent(counts.positive)
-      },
-      {
-        key: 'negative',
-        label: 'Negative',
-        count: counts.negative,
-        percent: toPercent(counts.negative)
-      },
-      {
-        key: 'neutral',
-        label: 'Neutral',
-        count: counts.neutral,
-        percent: toPercent(counts.neutral)
-      }
-    ];
-  }, [reviewList]);
+  const visibleReviews =
+    typeof previewLimit === 'number' && previewLimit > 0
+      ? reviewList.slice(0, previewLimit)
+      : reviewList;
+  const hasMoreReviews =
+    Boolean(movieTitle) && typeof previewLimit === 'number' && totalCount > previewLimit;
 
   const toggleReview = (idx) => {
     setExpandedReviews((prev) => ({
       ...prev,
       [idx]: !prev[idx]
     }));
+  };
+
+  const handleViewAllClick = () => {
+    if (!movieTitle) return;
+    navigate(`/movie/${encodeURIComponent(movieTitle)}/reviews`, {
+      state: movieData ? { movieData } : undefined
+    });
   };
 
   return (
@@ -188,130 +319,34 @@ export default function ReviewsSection({ reviews = [], headingColor, subtitleCol
 
       {totalCount > 0 ? (
         <>
-          {/* Compact AI Sentiment Overview */}
-          <div className="sentiment-overview-grid" aria-label="AI sentiment distribution">
-            {sentimentStats.map((stat) => (
-              <div
-                key={stat.key}
-                className={`sentiment-stat-card is-${stat.key}`}
-              >
-                <div className="sentiment-stat-top">
-                  <span className="sentiment-stat-label-wrap">
-                    <span className="sentiment-stat-dot" aria-hidden="true" />
-                    <span className="sentiment-stat-label">{stat.label}</span>
-                  </span>
-                  <span className="sentiment-stat-percent">{stat.percent}%</span>
-                </div>
+          {/* Compact AI Sentiment Overview based on the COMPLETE review dataset */}
+          <SentimentOverview reviews={reviewList} />
 
-                <div className="sentiment-stat-count">
-                  {stat.count} {stat.count === 1 ? 'review' : 'reviews'}
-                </div>
-
-                <div
-                  className="sentiment-stat-track"
-                  role="progressbar"
-                  aria-label={`${stat.label} reviews`}
-                  aria-valuenow={stat.percent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                >
-                  <div
-                    className="sentiment-stat-fill"
-                    style={{ width: `${stat.percent}%` }}
-                  />
-                </div>
-              </div>
+          {/* Preview Review Cards (max 5 on Movie Details page) */}
+          <div className="reviews-cards-list">
+            {visibleReviews.map((rev, idx) => (
+              <ReviewCard
+                key={`${rev.author || 'Anonymous'}-${idx}`}
+                review={rev}
+                isExpanded={Boolean(expandedReviews[idx])}
+                onToggleExpand={() => toggleReview(idx)}
+              />
             ))}
           </div>
 
-          {/* Individual Editorial Review Cards */}
-          <div className="reviews-cards-list">
-            {reviewList.map((rev, idx) => {
-              const author = rev.author || 'Anonymous';
-              const avatarUrl = getAvatarUrl(rev);
-              const sentiment = normalizeSentiment(rev.sentiment);
-              const confidencePct = parseConfidencePercent(rev.confidence);
-              const hasConfidenceText = Boolean(rev.confidence && String(rev.confidence).trim());
-              const isExpanded = Boolean(expandedReviews[idx]);
-              const isLong = typeof rev.content === 'string' && rev.content.length > 260;
-              const ratingText = rev.rating || 'N/A';
-
-              return (
-                <article
-                  key={`${author}-${idx}`}
-                  className="review-card"
-                >
-                  {/* Top: Reviewer identity & AI Sentiment badge */}
-                  <header className="review-card-top">
-                    <div className="review-author-group">
-                      <ReviewerAvatar author={author} avatarUrl={avatarUrl} />
-                      <div className="review-author-meta">
-                        <h4 className="review-author-name">{author}</h4>
-                      </div>
-                    </div>
-
-                    <span className={`review-sentiment-badge is-${sentiment.key}`}>
-                      <SentimentIcon sentimentKey={sentiment.key} size={12} />
-                      <span>{sentiment.label}</span>
-                    </span>
-                  </header>
-
-                  {/* Middle: Review content with independent 4-line clamp toggle */}
-                  <div className="review-card-content">
-                    <p className={`review-body-text ${isExpanded || !isLong ? 'is-expanded' : 'is-clamped'}`}>
-                      {rev.content}
-                    </p>
-                    {isLong && (
-                      <button
-                        type="button"
-                        className="review-expand-btn"
-                        aria-expanded={isExpanded}
-                        onClick={() => toggleReview(idx)}
-                      >
-                        {isExpanded ? 'Show less' : 'Read more →'}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Bottom: User Rating & AI Sentiment Metadata */}
-                  <footer className="review-card-footer">
-                    <div className="review-meta-col">
-                      <span className="review-meta-label">User Rating</span>
-                      <span className="review-rating-value">
-                        <Star size={14} className="review-star-icon" aria-hidden="true" />
-                        <span>{ratingText}</span>
-                      </span>
-                    </div>
-
-                    <div className="review-meta-col is-right">
-                      <span className="review-meta-label">AI Sentiment</span>
-                      <div className="review-ai-detail">
-                        <span className={`review-ai-label is-${sentiment.key}`}>
-                          {sentiment.rawLabel}
-                        </span>
-                        {hasConfidenceText && (
-                          <span className="review-confidence-text">
-                            {String(rev.confidence).trim()} confidence
-                          </span>
-                        )}
-                      </div>
-                      {confidencePct !== null && (
-                        <div
-                          className={`review-confidence-track is-${sentiment.key}`}
-                          aria-hidden="true"
-                        >
-                          <div
-                            className="review-confidence-fill"
-                            style={{ width: `${confidencePct}%` }}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </footer>
-                </article>
-              );
-            })}
-          </div>
+          {/* Centered View All Reviews CTA */}
+          {hasMoreReviews && (
+            <div className="reviews-view-all-wrap">
+              <button
+                type="button"
+                className="reviews-view-all-btn"
+                onClick={handleViewAllClick}
+              >
+                <span>View All {totalCount} Reviews</span>
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <div className="reviews-empty-card">
