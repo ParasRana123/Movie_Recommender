@@ -1,5 +1,7 @@
 import React from 'react';
 
+const MAX_MARKDOWN_DEPTH = 6;
+
 const isSafeUrl = (raw) => {
   if (!raw || typeof raw !== 'string') return false;
   try {
@@ -10,22 +12,32 @@ const isSafeUrl = (raw) => {
   }
 };
 
-// Order matters: links & bare URLs & code come first so underscores inside URLs
-// or code spans are never interpreted as italic/bold markdown.
-const INLINE_TOKEN_REGEX =
-  /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|`([^`\n]+)`|(https?:\/\/[^\s<>"')\]]+)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|(?<![A-Za-z0-9\\])\*([^*\n]+)\*(?![A-Za-z0-9])|(?<![A-Za-z0-9\\])_([^_\n]+)_(?![A-Za-z0-9]))/g;
+// Source pattern only — always instantiate a fresh RegExp per recursive call
+// so `lastIndex` is NEVER shared across nested calls.
+// Links, inline code, and bare URLs come first so underscores inside URLs or
+// code spans are never interpreted as italic/bold markdown.
+const INLINE_TOKEN_SOURCE =
+  '(\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)|`([^`\\n]+)`|(https?:\\/\\/[^\\s<>"\')\\]]+)|\\*\\*([^*\\n]+)\\*\\*|__([^_\\n]+)__|~~([^~\\n]+)~~|(?<![A-Za-z0-9\\\\])\\*([^*\\n]+)\\*(?![A-Za-z0-9])|(?<![A-Za-z0-9\\\\])_([^_\\n]+)_(?![A-Za-z0-9]))';
 
-function parseInlineMarkdown(text, keyPrefix = 'md') {
+function parseInlineMarkdown(text, keyPrefix = 'md', depth = 0) {
   if (!text) return null;
+  if (depth >= MAX_MARKDOWN_DEPTH) return text;
 
+  const regex = new RegExp(INLINE_TOKEN_SOURCE, 'g');
   const nodes = [];
   let lastIndex = 0;
   let tokenIndex = 0;
 
-  INLINE_TOKEN_REGEX.lastIndex = 0;
-  let match = INLINE_TOKEN_REGEX.exec(text);
+  let match = regex.exec(text);
 
   while (match !== null) {
+    // Guarantee forward progress against any pathological regex edge case
+    if (match[0].length === 0) {
+      regex.lastIndex = match.index + 1;
+      match = regex.exec(text);
+      continue;
+    }
+
     if (match.index > lastIndex) {
       nodes.push(text.slice(lastIndex, match.index));
     }
@@ -57,7 +69,7 @@ function parseInlineMarkdown(text, keyPrefix = 'md') {
             rel="noopener noreferrer"
             className="review-md-link"
           >
-            {parseInlineMarkdown(linkLabel, key)}
+            {parseInlineMarkdown(linkLabel, key, depth + 1)}
           </a>
         );
       } else {
@@ -70,7 +82,6 @@ function parseInlineMarkdown(text, keyPrefix = 'md') {
         </code>
       );
     } else if (bareUrl) {
-      // Strip trailing punctuation that typically ends a sentence
       let cleanUrl = bareUrl;
       let trailing = '';
       while (cleanUrl.length > 0 && /[.,!?;:]/.test(cleanUrl[cleanUrl.length - 1])) {
@@ -94,21 +105,22 @@ function parseInlineMarkdown(text, keyPrefix = 'md') {
         nodes.push(fullMatch);
       }
     } else if (boldStar !== undefined) {
-      nodes.push(<strong key={key}>{parseInlineMarkdown(boldStar, key)}</strong>);
+      nodes.push(<strong key={key}>{parseInlineMarkdown(boldStar, key, depth + 1)}</strong>);
     } else if (boldUnder !== undefined) {
-      nodes.push(<strong key={key}>{parseInlineMarkdown(boldUnder, key)}</strong>);
+      nodes.push(<strong key={key}>{parseInlineMarkdown(boldUnder, key, depth + 1)}</strong>);
     } else if (strikeText !== undefined) {
-      nodes.push(<del key={key}>{parseInlineMarkdown(strikeText, key)}</del>);
+      nodes.push(<del key={key}>{parseInlineMarkdown(strikeText, key, depth + 1)}</del>);
     } else if (italicStar !== undefined) {
-      nodes.push(<em key={key}>{parseInlineMarkdown(italicStar, key)}</em>);
+      nodes.push(<em key={key}>{parseInlineMarkdown(italicStar, key, depth + 1)}</em>);
     } else if (italicUnder !== undefined) {
-      nodes.push(<em key={key}>{parseInlineMarkdown(italicUnder, key)}</em>);
+      nodes.push(<em key={key}>{parseInlineMarkdown(italicUnder, key, depth + 1)}</em>);
     } else {
       nodes.push(fullMatch);
     }
 
     lastIndex = match.index + fullMatch.length;
-    match = INLINE_TOKEN_REGEX.exec(text);
+    regex.lastIndex = lastIndex;
+    match = regex.exec(text);
   }
 
   if (lastIndex < text.length) {
@@ -137,13 +149,13 @@ export function renderSafeMarkdown(rawText) {
     if (trimmedStart.startsWith('> ')) {
       elements.push(
         <span key={`q-${lineIdx}`} className="review-md-quote">
-          {parseInlineMarkdown(trimmedStart.slice(2), `q-${lineIdx}`)}
+          {parseInlineMarkdown(trimmedStart.slice(2), `q-${lineIdx}`, 0)}
         </span>
       );
     } else {
       elements.push(
         <React.Fragment key={`l-${lineIdx}`}>
-          {parseInlineMarkdown(line, `l-${lineIdx}`)}
+          {parseInlineMarkdown(line, `l-${lineIdx}`, 0)}
         </React.Fragment>
       );
     }
