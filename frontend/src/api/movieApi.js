@@ -219,8 +219,6 @@ export async function fetchMovieDetails(title) {
 
 const ACTOR_IMAGES_CACHE = new Map();
 const ACTOR_IMAGES_INFLIGHT = new Map();
-const ACTOR_EXTERNAL_IDS_CACHE = new Map();
-const ACTOR_EXTERNAL_IDS_INFLIGHT = new Map();
 const ACTOR_EXTRA_TTL_MS = 30 * 60 * 1000;
 
 /**
@@ -263,51 +261,6 @@ export async function fetchActorImages(actorId, { forceRefresh = false } = {}) {
   })();
 
   ACTOR_IMAGES_INFLIGHT.set(key, request);
-  return request;
-}
-
-/**
- * Fetch social external IDs (IMDb, Instagram, X) for an actor from backend TMDB proxy.
- */
-export async function fetchActorExternalIds(actorId, { forceRefresh = false } = {}) {
-  const key = actorId ? String(actorId).trim() : '';
-  if (!key || !/^\d+$/.test(key)) {
-    throw new Error('A valid numeric actor ID is required to fetch social links');
-  }
-
-  if (!forceRefresh) {
-    const cached = ACTOR_EXTERNAL_IDS_CACHE.get(key);
-    if (cached && Date.now() - cached.timestamp < ACTOR_EXTRA_TTL_MS) {
-      return cached.data;
-    }
-    const inflight = ACTOR_EXTERNAL_IDS_INFLIGHT.get(key);
-    if (inflight) {
-      return inflight;
-    }
-  }
-
-  const request = (async () => {
-    try {
-      const res = await fetch(`${API_BASE}/actor/${encodeURIComponent(key)}/external-ids`);
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || 'Failed to fetch actor social links');
-      }
-      const data = await res.json();
-      const normalized = {
-        person_id: data.person_id ?? Number(key),
-        imdb_id: data.imdb_id || null,
-        instagram_id: data.instagram_id || null,
-        twitter_id: data.twitter_id || null,
-      };
-      ACTOR_EXTERNAL_IDS_CACHE.set(key, { timestamp: Date.now(), data: normalized });
-      return normalized;
-    } finally {
-      ACTOR_EXTERNAL_IDS_INFLIGHT.delete(key);
-    }
-  })();
-
-  ACTOR_EXTERNAL_IDS_INFLIGHT.set(key, request);
   return request;
 }
 

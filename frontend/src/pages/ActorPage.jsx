@@ -6,7 +6,7 @@ import Loader from '../components/Loader';
 import ActorHero from '../components/ActorHero';
 import ActorAboutSection from '../components/ActorAboutSection';
 import ActorPhotoGallery from '../components/ActorPhotoGallery';
-import { fetchActorDetails, fetchActorExternalIds, fetchMovieImages } from '../api/movieApi';
+import { fetchActorDetails, fetchMovieImages } from '../api/movieApi';
 import { useTheme } from '../context/ThemeContext';
 import {
   computeActorStats,
@@ -55,7 +55,6 @@ export default function ActorPage() {
     error: false
   });
   const [heroBackdropUrl, setHeroBackdropUrl] = useState('');
-  const [externalIds, setExternalIds] = useState(null);
   const [activeSort, setActiveSort] = useState('popular');
   const [showAllMovies, setShowAllMovies] = useState(false);
   const [brokenPosters, setBrokenPosters] = useState(() => new Set());
@@ -77,7 +76,6 @@ export default function ActorPage() {
         setShowAllMovies(false);
         setBrokenPosters(new Set());
         setHeroBackdropUrl('');
-        setExternalIds(null);
         window.scrollTo({ top: 0, behavior: 'auto' });
       })
       .catch((err) => {
@@ -104,28 +102,6 @@ export default function ActorPage() {
   const careerHighlights = useMemo(() => getTopRatedMovies(movies, 6), [movies]);
   const resolvedActorId = actorData?.id || null;
   const topRatedMovieId = careerHighlights[0]?.id || movies[0]?.id || null;
-
-  // Fetch social external IDs (IMDb, Instagram, X) gracefully without blocking page render
-  useEffect(() => {
-    if (!resolvedActorId || !/^\d+$/.test(String(resolvedActorId))) {
-      return undefined;
-    }
-    let cancelled = false;
-
-    fetchActorExternalIds(resolvedActorId)
-      .then((ids) => {
-        if (!cancelled) {
-          setExternalIds(ids);
-        }
-      })
-      .catch(() => {
-        // Ignore social link failures so the rest of the page works smoothly
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [resolvedActorId]);
 
   // Fetch a widescreen backdrop from the actor's top-rated movie using existing cached endpoint
   useEffect(() => {
@@ -221,7 +197,6 @@ export default function ActorPage() {
             actorData={actorData}
             stats={stats}
             backdropUrl={heroBackdropUrl}
-            externalIds={externalIds}
           />
 
           {/* 2. About the Actor (Biography + Quick Facts + Career Highlights) */}

@@ -689,7 +689,6 @@ def movie_images_endpoint(movie_id):
     return jsonify(payload), status_code
 
 ACTOR_IMAGES_CACHE = {}
-ACTOR_EXTERNAL_IDS_CACHE = {}
 
 def fetch_actor_images(actor_id):
     """Fetch profile photos for an actor from TMDB (max 20) with 30-min caching."""
@@ -754,49 +753,9 @@ def fetch_actor_images(actor_id):
         logging.error(f"Error fetching actor images for {cache_key}: {e}")
         return {"error": "Unable to retrieve actor images right now"}, 502
 
-def fetch_actor_external_ids(actor_id):
-    """Fetch external social IDs (IMDb, Instagram, X) for an actor from TMDB with 30-min caching."""
-    import time
-    now = time.time()
-    cache_key = int(actor_id)
-    cached = ACTOR_EXTERNAL_IDS_CACHE.get(cache_key)
-    if cached and (now - cached["timestamp"] < 1800):
-        return cached["data"], 200
-
-    try:
-        url = f"{TMDB_BASE_URL}/person/{cache_key}/external_ids?api_key={TMDB_API_KEY}"
-        r = http_session.get(url, timeout=6)
-        if r.status_code == 404:
-            return {"error": f"External IDs not found for actor ID {cache_key}"}, 404
-        if r.status_code != 200:
-            logging.error(f"TMDB actor external_ids request failed for {cache_key}: {r.status_code}")
-            return {"error": "Failed to fetch actor external IDs from TMDB"}, 502
-
-        raw = r.json() or {}
-        clean = lambda val: str(val).strip() if val and str(val).strip() else None
-        payload = {
-            "person_id": cache_key,
-            "imdb_id": clean(raw.get("imdb_id")),
-            "instagram_id": clean(raw.get("instagram_id")),
-            "twitter_id": clean(raw.get("twitter_id")),
-        }
-        if len(ACTOR_EXTERNAL_IDS_CACHE) > 250:
-            oldest_key = min(ACTOR_EXTERNAL_IDS_CACHE, key=lambda k: ACTOR_EXTERNAL_IDS_CACHE[k]["timestamp"])
-            ACTOR_EXTERNAL_IDS_CACHE.pop(oldest_key, None)
-        ACTOR_EXTERNAL_IDS_CACHE[cache_key] = {"timestamp": now, "data": payload}
-        return payload, 200
-    except Exception as e:
-        logging.error(f"Error fetching actor external IDs for {cache_key}: {e}")
-        return {"error": "Unable to retrieve actor social links right now"}, 502
-
 @app.route('/api/actor/<int:actor_id>/images')
 def actor_images_endpoint(actor_id):
     payload, status_code = fetch_actor_images(actor_id)
-    return jsonify(payload), status_code
-
-@app.route('/api/actor/<int:actor_id>/external-ids')
-def actor_external_ids_endpoint(actor_id):
-    payload, status_code = fetch_actor_external_ids(actor_id)
     return jsonify(payload), status_code
 
 FRANCHISE_CACHE = {}
