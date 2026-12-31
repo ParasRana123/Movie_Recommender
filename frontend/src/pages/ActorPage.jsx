@@ -283,6 +283,12 @@ export default function ActorPage() {
                           </div>
                         )}
 
+                        <span className="fig franchise-hover-fig" aria-hidden="true">
+                          <span className="card-btn btn btn-danger franchise-hover-btn">
+                            Explore Movie
+                          </span>
+                        </span>
+
                         {numericRating !== null && (
                           <span className="franchise-rating-badge">
                             <Star size={11} fill="#ffd700" color="#ffd700" aria-hidden="true" />

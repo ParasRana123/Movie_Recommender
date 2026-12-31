@@ -6832,26 +6832,37 @@ body.dark-mode .actor-highlights-block {
     box-sizing: border-box;
 }
 
-/* Gentle lift + red border hover (no dark overlay) */
+/* Match More Like This & Franchise hover overlay + blur + lift animation */
 .actor-movie-card {
     height: 100%;
-    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    transition: transform 0.26s ease, border-color 0.26s ease, box-shadow 0.26s ease;
 }
 
 .actor-movie-card:hover {
-    transform: translateY(-4px);
-    border-color: rgba(229, 9, 20, 0.65);
-    box-shadow: 0 10px 22px rgba(15, 23, 42, 0.12) !important;
+    transform: translateY(-6px);
+    border-color: rgba(229, 9, 20, 0.45);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15) !important;
 }
 
 [data-theme="dark"] .actor-movie-card:hover,
 body.dark-mode .actor-movie-card:hover {
-    border-color: rgba(229, 9, 20, 0.7);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42) !important;
+    border-color: rgba(229, 9, 20, 0.55);
+    box-shadow: 0 12px 28px rgba(229, 9, 20, 0.3) !important;
+}
+
+.actor-movie-card .franchise-poster-img {
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.3s ease;
 }
 
 .actor-movie-card:hover .franchise-poster-img {
-    transform: scale(1.03);
+    transform: scale(1.05);
+    filter: blur(1.5px);
+}
+
+.actor-movie-card:hover .fig {
+    opacity: 1;
+    backdrop-filter: brightness(40%) blur(2px);
+    -webkit-backdrop-filter: brightness(40%) blur(2px);
 }
 
 .actor-movie-card-body {
