@@ -6734,6 +6734,187 @@ body.dark-mode .career-year-node.is-tba {
     border-color: rgba(229, 9, 20, 0.55);
 }
 
+/* Frequent Co-stars Section (reuses Top Cast .cast-* circular photo cards) */
+.costars-section {
+    max-width: 1400px;
+    margin: 45px auto 0 auto;
+    padding: 0 20px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.costars-header {
+    text-align: left;
+    margin-bottom: 18px;
+}
+
+.costars-heading {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    line-height: 1.2;
+}
+
+.costars-heading-accent {
+    color: #e50914;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.costars-subtitle {
+    margin: 6px 0 0 18px;
+    font-size: 13.5px;
+}
+
+.costars-grid,
+.costars-skeleton-row {
+    justify-content: flex-start;
+    gap: 20px;
+}
+
+.costar-card-item {
+    width: 170px;
+    max-width: 170px;
+    text-align: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.costar-card-item:focus-visible {
+    outline: 2px solid #e50914;
+    outline-offset: 4px;
+    border-radius: 14px;
+}
+
+.costar-avatar-wrap {
+    width: 150px;
+    height: 150px;
+}
+
+.costar-avatar-fallback {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 700;
+    color: #71717a;
+    background: #e4e6eb;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] .costar-avatar-fallback,
+body.dark-mode .costar-avatar-fallback {
+    color: #a1a1aa;
+    background: #232326;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+.costar-hover-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.costar-card-body {
+    text-align: center;
+    padding: 10px 4px 4px 4px;
+}
+
+.costar-name {
+    font-size: 14.5px;
+    font-weight: 700;
+    margin: 2px 0 3px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.costar-shared-count {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #71717a;
+}
+
+[data-theme="dark"] .costar-shared-count,
+body.dark-mode .costar-shared-count {
+    color: #a1a1aa;
+}
+
+/* Loading Skeletons */
+@keyframes costar-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+.costars-skeleton-item {
+    width: 170px;
+    max-width: 170px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.costars-skeleton-circle,
+.costars-skeleton-line {
+    background: linear-gradient(90deg, rgba(15, 23, 42, 0.06) 25%, rgba(15, 23, 42, 0.12) 50%, rgba(15, 23, 42, 0.06) 75%);
+    background-size: 200% 100%;
+    animation: costar-shimmer 1.5s ease-in-out infinite;
+}
+
+[data-theme="dark"] .costars-skeleton-circle,
+[data-theme="dark"] .costars-skeleton-line,
+body.dark-mode .costars-skeleton-circle,
+body.dark-mode .costars-skeleton-line {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0.05) 75%);
+    background-size: 200% 100%;
+}
+
+.costars-skeleton-circle {
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+}
+
+.costars-skeleton-line {
+    height: 12px;
+    border-radius: 999px;
+}
+
+.costars-skeleton-line.is-name {
+    width: 112px;
+}
+
+.costars-skeleton-line.is-sub {
+    width: 84px;
+    height: 10px;
+}
+
+@media (max-width: 768px) {
+    .costars-section {
+        padding: 0 16px;
+    }
+    .costar-card-item,
+    .costars-skeleton-item {
+        flex: 0 0 132px !important;
+        width: 132px !important;
+        max-width: 132px !important;
+    }
+    .costar-avatar-wrap,
+    .costars-skeleton-circle {
+        width: 118px !important;
+        height: 118px !important;
+    }
+}
+
 /* 3 Compact Hero Stat Boxes */
 .actor-hero-stats {
     display: flex;
