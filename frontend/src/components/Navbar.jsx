@@ -398,6 +398,7 @@ export default function Navbar({ onSearchMovie, onHomeClick, initialQuery = '' }
           </div>
         </div>
       </nav>
+      <div className="app-navbar-spacer" aria-hidden="true" />
 
       {/* Mobile Search Overlay Drawer */}
       {showMobileSearch && (
