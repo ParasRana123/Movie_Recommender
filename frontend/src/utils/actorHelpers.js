@@ -155,3 +155,111 @@ export function splitBiographyIntoParagraphs(rawBio) {
 
   return paragraphs;
 }
+
+const TMDB_DOCUMENTARY_GENRE_ID = 99;
+const MIN_TOP_RATED_VOTES = 50;
+const SELF_APPEARANCE_REGEX =
+  /^(?:self|himself|herself|themselves)\b|\(\s*(?:self|himself|herself|themselves|archive footage)\s*\)|^as\s+(?:himself|herself|themselves)\b/i;
+
+export function isSelfOrDocumentaryCredit(movie) {
+  if (!movie) return true;
+  if (Array.isArray(movie.genre_ids) && movie.genre_ids.includes(TMDB_DOCUMENTARY_GENRE_ID)) {
+    return true;
+  }
+  const character = String(movie.character || '').trim();
+  if (character && SELF_APPEARANCE_REGEX.test(character)) {
+    return true;
+  }
+  return false;
+}
+
+function getMovieDateMeta(movie, todayIso, currentYear) {
+  const rawDate = typeof movie?.release_date === 'string' ? movie.release_date.trim() : '';
+  const hasFullDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate);
+  const year = hasFullDate
+    ? Number.parseInt(rawDate.slice(0, 4), 10)
+    : parseReleaseYear(movie?.release_year);
+
+  if (year === null) {
+    return { status: 'tba', sortKey: '9999-99-99', yearLabel: 'TBA' };
+  }
+
+  const isUpcoming = hasFullDate ? rawDate > todayIso : year > currentYear;
+  const sortKey = hasFullDate ? rawDate : `${String(year).padStart(4, '0')}-06-30`;
+
+  return {
+    status: isUpcoming ? 'upcoming' : 'released',
+    sortKey,
+    yearLabel: String(year)
+  };
+}
+
+/**
+ * Builds deduplicated, chronologically ordered movie acting credits for the Career Timeline.
+ * Excludes "Self" appearances and documentaries.
+ * Released movies appear oldest → newest, followed by unreleased ("upcoming") and undated ("tba").
+ */
+export function buildCareerTimelineMovies(movies = []) {
+  if (!Array.isArray(movies) || movies.length === 0) return [];
+
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const currentYear = today.getFullYear();
+
+  const seenIds = new Set();
+  const seenTitles = new Set();
+  const items = [];
+
+  for (let i = 0; i < movies.length; i += 1) {
+    const movie = movies[i];
+    const title = String(movie?.title || '').trim();
+    if (!title) continue;
+    if (isSelfOrDocumentaryCredit(movie)) continue;
+
+    const idKey = movie.id !== undefined && movie.id !== null ? String(movie.id) : '';
+    const titleKey = title.toLowerCase();
+    if ((idKey && seenIds.has(idKey)) || seenTitles.has(titleKey)) continue;
+    if (idKey) seenIds.add(idKey);
+    seenTitles.add(titleKey);
+
+    const { status, sortKey, yearLabel } = getMovieDateMeta(movie, todayIso, currentYear);
+    const numericRating = parseNumericRating(movie.rating);
+    const hasVoteCount = movie.vote_count !== undefined && movie.vote_count !== null;
+    const voteCount = hasVoteCount ? Number(movie.vote_count) : null;
+
+    items.push({
+      ...movie,
+      title,
+      timelineStatus: status,
+      timelineSortKey: sortKey,
+      timelineYearLabel: yearLabel,
+      numericRating,
+      voteCount
+    });
+  }
+
+  const groupOrder = { released: 0, upcoming: 1, tba: 2 };
+  items.sort((a, b) => {
+    const groupDiff = groupOrder[a.timelineStatus] - groupOrder[b.timelineStatus];
+    if (groupDiff !== 0) return groupDiff;
+    if (a.timelineSortKey !== b.timelineSortKey) {
+      return a.timelineSortKey.localeCompare(b.timelineSortKey);
+    }
+    return a.title.localeCompare(b.title);
+  });
+
+  return items;
+}
+
+/**
+ * Filters timeline movies for "Top Rated": released movies with rating >= 7.0
+ * and enough votes (when vote_count is provided), keeping chronological year order.
+ */
+export function filterTopRatedTimelineMovies(timelineMovies = []) {
+  return timelineMovies.filter((movie) => {
+    if (movie.timelineStatus !== 'released') return false;
+    if (movie.numericRating === null || movie.numericRating < 7.0) return false;
+    if (movie.voteCount !== null && movie.voteCount < MIN_TOP_RATED_VOTES) return false;
+    return true;
+  });
+}
