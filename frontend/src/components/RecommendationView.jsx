@@ -8,6 +8,7 @@ import FranchiseTimeline from './FranchiseTimeline';
 import MovieSoundtrack from './MovieSoundtrack';
 import DirectorSection from './DirectorSection';
 import ReviewsSection from './ReviewsSection';
+import BehindTheStory from './BehindTheStory';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -22,6 +23,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
   const {
     movie_id,
+    imdb_id,
     belongs_to_collection,
     title,
     poster,
@@ -380,6 +382,15 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
           </aside>
         </div>
       </section>
+
+      {/* 2b. Behind the Story (between Trailers & Streaming and About the Director) */}
+      {movie_id && (
+        <BehindTheStory
+          key={`story-${movie_id}`}
+          movieId={movie_id}
+          imdbId={imdb_id || ''}
+        />
+      )}
 
       {/* 3. Movie Backdrops & Image Gallery */}
       {movie_id && (
