@@ -1005,6 +1005,23 @@ body.dark-mode .genres-page-subtitle {
     }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .card-genre,
+    .card-genre .card-img,
+    .card-genre-overlay,
+    .genres-explore-label {
+        transition: none;
+    }
+    .card-genre:hover,
+    .card-genre:focus-visible,
+    .card-genre:hover .card-img,
+    .card-genre:focus-visible .card-img,
+    .card-genre:hover .genres-explore-label,
+    .card-genre:focus-visible .genres-explore-label {
+        transform: none;
+    }
+}
+
 /* Genre Detail */
 .container1 {
     position: inherit;
@@ -1977,29 +1994,6 @@ body.light-mode .franchise-card:hover:not(.is-current) {
         margin: 4px 0 0 0 !important;
         word-break: break-word !important;
         text-align: center !important;
-    }
-
-    /* Genres Hub Page on Mobile (2-Column Grid) */
-    .genres-card {
-        display: grid !important;
-        grid-template-columns: repeat(2, 1fr) !important;
-        gap: 12px !important;
-        padding: 12px !important;
-    }
-
-    .card-genre {
-        width: 100% !important;
-        height: 160px !important;
-        border-radius: 14px !important;
-    }
-
-    .card-genre .card-img {
-        height: 110px !important;
-    }
-
-    .card-genre .genres-name {
-        font-size: 15px !important;
-        padding: 8px 4px !important;
     }
 
     /* Genre Detail Hero Banner on Mobile */
