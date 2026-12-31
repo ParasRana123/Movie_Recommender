@@ -9,6 +9,7 @@ import MovieSoundtrack from './MovieSoundtrack';
 import DirectorSection from './DirectorSection';
 import ReviewsSection from './ReviewsSection';
 import BehindTheStory from './BehindTheStory';
+import HoverPreviewCard from './HoverPreviewCard';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -551,62 +552,72 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
               const cardYear = getCardYear(m);
 
               return (
-                <div
+                <HoverPreviewCard
                   key={`${rawTitle}-${idx}`}
-                  role="button"
-                  tabIndex={0}
-                  className="franchise-card recommended-card-item"
-                  title={displayTitle}
-                  onClick={() => {
-                    if (onSelectRecommendedMovie) {
-                      onSelectRecommendedMovie(rawTitle);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if ((e.key === 'Enter' || e.key === ' ') && onSelectRecommendedMovie) {
-                      e.preventDefault();
-                      onSelectRecommendedMovie(rawTitle);
-                    }
-                  }}
+                  previewKey={`rec-${movie_id}-${rawTitle}-${idx}`}
+                  movieId={m?.id || m?.movie_id || null}
+                  movieTitle={rawTitle}
+                  displayTitle={displayTitle}
+                  poster={m.poster || ''}
+                  rating={cardRating}
+                  onOpenMovie={onSelectRecommendedMovie}
                 >
-                  <div className="franchise-poster-wrap imghvr">
-                    <img
-                      className="franchise-poster-img"
-                      alt={`${displayTitle} poster`}
-                      src={m.poster || 'https://via.placeholder.com/240x360?text=No+Poster'}
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <figcaption className="fig">
-                      <button
-                        type="button"
-                        className="card-btn btn btn-danger"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (onSelectRecommendedMovie) {
-                            onSelectRecommendedMovie(rawTitle);
-                          }
-                        }}
-                      >
-                        Explore Movie
-                      </button>
-                    </figcaption>
-                    {cardRating && (
-                      <span className="franchise-rating-badge">
-                        <Star size={11} fill="#ffd700" color="#ffd700" aria-hidden="true" />
-                        <span>{cardRating}</span>
-                      </span>
-                    )}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="franchise-card recommended-card-item"
+                    title={displayTitle}
+                    onClick={() => {
+                      if (onSelectRecommendedMovie) {
+                        onSelectRecommendedMovie(rawTitle);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && onSelectRecommendedMovie) {
+                        e.preventDefault();
+                        onSelectRecommendedMovie(rawTitle);
+                      }
+                    }}
+                  >
+                    <div className="franchise-poster-wrap imghvr">
+                      <img
+                        className="franchise-poster-img"
+                        alt={`${displayTitle} poster`}
+                        src={m.poster || 'https://via.placeholder.com/240x360?text=No+Poster'}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <figcaption className="fig">
+                        <button
+                          type="button"
+                          className="card-btn btn btn-danger"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onSelectRecommendedMovie) {
+                              onSelectRecommendedMovie(rawTitle);
+                            }
+                          }}
+                        >
+                          Explore Movie
+                        </button>
+                      </figcaption>
+                      {cardRating && (
+                        <span className="franchise-rating-badge">
+                          <Star size={11} fill="#ffd700" color="#ffd700" aria-hidden="true" />
+                          <span>{cardRating}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="franchise-card-body">
+                      <h5 className="franchise-card-title">{displayTitle}</h5>
+                      {cardYear && (
+                        <div className="franchise-card-meta">
+                          <span>{cardYear}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="franchise-card-body">
-                    <h5 className="franchise-card-title">{displayTitle}</h5>
-                    {cardYear && (
-                      <div className="franchise-card-meta">
-                        <span>{cardYear}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                </HoverPreviewCard>
               );
             })}
           </div>

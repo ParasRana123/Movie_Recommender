@@ -6867,6 +6867,247 @@ body.dark-mode .story-credit {
 }
 
 /* =========================================================
+   NETFLIX-STYLE HOVER PREVIEW POPOVER (PORTAL)
+   ========================================================= */
+
+.hover-preview-trigger {
+    width: 100%;
+    min-width: 0;
+}
+
+@keyframes hover-preview-in {
+    from {
+        opacity: 0;
+        transform: scale(0.94);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes hover-preview-zoom {
+    0% {
+        transform: scale(1);
+    }
+    100% {
+        transform: scale(1.08);
+    }
+}
+
+.hover-preview-portal {
+    position: fixed;
+    z-index: 1200;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24), 0 6px 18px rgba(15, 23, 42, 0.12);
+    cursor: pointer;
+    animation: hover-preview-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform-origin: center center;
+}
+
+[data-theme="dark"] .hover-preview-portal,
+body.dark-mode .hover-preview-portal {
+    background: #18181b;
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(229, 9, 20, 0.18);
+}
+
+.hover-preview-media {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #0b0b0f;
+}
+
+.hover-preview-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.hover-preview-backdrop.is-zooming {
+    animation: hover-preview-zoom 10s ease-out forwards;
+}
+
+.hover-preview-iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.hover-preview-media-fade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 44%;
+    background: linear-gradient(to top, rgba(255, 255, 255, 0.92) 0%, transparent 100%);
+    pointer-events: none;
+}
+
+[data-theme="dark"] .hover-preview-media-fade,
+body.dark-mode .hover-preview-media-fade {
+    background: linear-gradient(to top, #18181b 0%, rgba(24, 24, 27, 0.35) 55%, transparent 100%);
+}
+
+.hover-preview-type-pill {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.72);
+    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    pointer-events: none;
+}
+
+.hover-preview-body {
+    padding: 12px 14px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+}
+
+.hover-preview-title-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.hover-preview-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #141418;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+[data-theme="dark"] .hover-preview-title,
+body.dark-mode .hover-preview-title {
+    color: #ffffff;
+}
+
+.hover-preview-rating {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 7px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #18181b;
+    background: rgba(234, 179, 8, 0.14);
+    font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .hover-preview-rating,
+body.dark-mode .hover-preview-rating {
+    color: #ffd700;
+    background: rgba(255, 215, 0, 0.12);
+}
+
+.hover-preview-genres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.hover-preview-genre-chip {
+    font-size: 11px;
+    font-weight: 600;
+    color: #52525b;
+    background: rgba(15, 23, 42, 0.06);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 3px 9px;
+    border-radius: 999px;
+}
+
+[data-theme="dark"] .hover-preview-genre-chip,
+body.dark-mode .hover-preview-genre-chip {
+    color: #d4d4d8;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+.hover-preview-loading-bar {
+    height: 4px;
+    width: 60%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(229, 9, 20, 0.18), rgba(229, 9, 20, 0.5), rgba(229, 9, 20, 0.18));
+    background-size: 200% 100%;
+    animation: costar-shimmer 1.2s ease-in-out infinite;
+}
+
+.hover-preview-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.hover-preview-watchlist-btn {
+    appearance: none;
+    border: none;
+    width: 100%;
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: #e50914;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.hover-preview-watchlist-btn:hover {
+    background: #f40612;
+}
+
+.hover-preview-watchlist-btn.is-saved {
+    background: #16a34a;
+}
+
+.hover-preview-watchlist-btn.is-saved:hover {
+    background: #15803d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hover-preview-portal,
+    .hover-preview-backdrop.is-zooming,
+    .hover-preview-loading-bar {
+        animation: none;
+    }
+}
+
+/* =========================================================
    ACTOR DETAILS PAGE (HERO, ABOUT CARD & KNOWN FOR GRID)
    ========================================================= */
 
