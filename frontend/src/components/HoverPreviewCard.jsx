@@ -1,26 +1,50 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Bookmark, Check, Play, Star } from 'lucide-react';
+import { Star, Volume2, VolumeX } from 'lucide-react';
 import { fetchMovieHoverPreview } from '../api/movieApi';
-import { useWatchlist } from '../context/WatchlistContext';
+import { loadYouTubeIframeApi } from '../utils/youtubePlayerApi';
 
 const HOVER_DELAY_MS = 700;
-const CLOSE_GRACE_MS = 90;
-const POPOVER_WIDTH = 340;
-const ESTIMATED_HEIGHT = 330;
-const VIEWPORT_MARGIN = 12;
-const NAVBAR_SAFE_TOP = 76;
+const AUTOPLAY_FALLBACK_CHECK_MS = 600;
+const MUTE_STORAGE_KEY = 'hover_preview_muted';
+const START_SECONDS = 5;
+const END_SECONDS = 25;
 
-// Lightweight global coordinator ensuring only ONE hover preview is open at any time
-let activePreviewId = null;
-const previewListeners = new Set();
+// Global singleton coordinator: only one inline preview can expand/play at a time
+let activeCardId = null;
+const activeListeners = new Set();
 
-function notifyActivePreview(nextId) {
-  activePreviewId = nextId;
-  previewListeners.forEach((listener) => listener(nextId));
+function broadcastActiveCard(nextId) {
+  activeCardId = nextId;
+  activeListeners.forEach((fn) => fn(nextId));
 }
 
-function canUseHoverPreview() {
+// Persisted mute preference shared across all cards (default: try playing with sound)
+function readInitialMutePreference() {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved = window.localStorage.getItem(MUTE_STORAGE_KEY);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch {
+    // Ignore storage access errors
+  }
+  return false;
+}
+
+let sharedMutePref = readInitialMutePreference();
+const muteListeners = new Set();
+
+function setSharedMutePreference(nextMuted) {
+  sharedMutePref = Boolean(nextMuted);
+  try {
+    window.localStorage.setItem(MUTE_STORAGE_KEY, String(sharedMutePref));
+  } catch {
+    // Ignore storage write errors
+  }
+  muteListeners.forEach((fn) => fn(sharedMutePref));
+}
+
+function canHover() {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   return window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 }
@@ -30,45 +54,44 @@ function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function buildPreviewEmbedUrl(videoKey) {
-  const params = new URLSearchParams({
-    autoplay: '1',
-    mute: '1',
-    controls: '0',
-    playsinline: '1',
-    rel: '0',
-    modestbranding: '1',
-    start: '5',
-    end: '25',
-    loop: '1',
-    playlist: videoKey
-  });
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoKey)}?${params.toString()}`;
-}
-
-function computePopoverCoords(anchorEl) {
-  if (!anchorEl) return null;
-  const rect = anchorEl.getBoundingClientRect();
+function computeExpansionLayout(slotEl) {
+  if (!slotEl) {
+    return { anchor: 'center', width: 360, height: 203 };
+  }
+  const rect = slotEl.getBoundingClientRect();
   const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const width = Math.min(POPOVER_WIDTH, vw - VIEWPORT_MARGIN * 2);
+  const maxWidth = Math.max(240, vw - 24);
+  const targetWidth = Math.min(Math.max(Math.round(rect.width * 1.65), 340), 440, maxWidth);
+  const targetHeight = Math.round((targetWidth * 9) / 16);
 
-  let left = rect.left + rect.width / 2 - width / 2;
-  left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));
+  // Measure horizontal overflow relative to viewport & nearest grid parent
+  const parentRect = slotEl.parentElement?.getBoundingClientRect();
+  const leftBound = parentRect ? Math.max(12, parentRect.left) : 12;
+  const rightBound = parentRect ? Math.min(vw - 12, parentRect.right) : vw - 12;
 
-  let top = rect.top + rect.height / 2 - ESTIMATED_HEIGHT / 2;
-  top = Math.max(NAVBAR_SAFE_TOP, Math.min(top, vh - ESTIMATED_HEIGHT - VIEWPORT_MARGIN));
+  const extraEachSide = (targetWidth - rect.width) / 2;
+  const overflowsLeft = rect.left - extraEachSide < leftBound;
+  const overflowsRight = rect.right + extraEachSide > rightBound;
 
-  return { top, left, width };
+  let anchor = 'center';
+  if (overflowsLeft && !overflowsRight) {
+    anchor = 'left';
+  } else if (overflowsRight && !overflowsLeft) {
+    anchor = 'right';
+  }
+
+  return { anchor, width: targetWidth, height: targetHeight };
 }
 
 /**
- * Reusable Netflix-style floating hover preview wrapper for movie cards.
- * - Activates after ~700ms hover or keyboard focus-visible
- * - Disabled on touch devices
- * - Only one preview active across the app at a time
- * - Lazy-fetches metadata + Clip/Teaser video (never full trailer) on hover
- * - Uses portal so the underlying grid never shifts or clips off screen
+ * Reusable inline Netflix-style expanding card wrapper.
+ * - Keeps an exact-size slot in the grid so neighbours never shift
+ * - Expands smoothly from its own position into a wider 16:9 card after ~700ms hover
+ * - Edge cards expand inward so nothing clips
+ * - Uses YouTube IFrame Player API: tries sound first, falls back to muted if blocked,
+ *   remembers explicit mute choice across cards, stops audio/video immediately on leave
+ * - Keeps poster/backdrop visible until video actually starts playing, then crossfades
+ * - Only one card expands/plays at a time; disabled on touch devices
  */
 export default function HoverPreviewCard({
   previewKey,
@@ -80,289 +103,401 @@ export default function HoverPreviewCard({
   onOpenMovie,
   children
 }) {
-  const wrapperRef = useRef(null);
-  const openTimerRef = useRef(null);
-  const closeTimerRef = useRef(null);
+  const slotRef = useRef(null);
+  const playerMountRef = useRef(null);
+  const playerInstanceRef = useRef(null);
+  const hoverTimerRef = useRef(null);
+  const autoplayCheckTimerRef = useRef(null);
+  const isExpandedRef = useRef(false);
   const reactId = useId();
-  const instanceId = previewKey || `${movieId || movieTitle}-${reactId}`;
+  const cardId = previewKey || `${movieId || movieTitle}-${reactId}`;
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [coords, setCoords] = useState(null);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [layout, setLayout] = useState({ anchor: 'center', width: 360, height: 203 });
   const [previewData, setPreviewData] = useState(null);
-  const [iframeFailed, setIframeFailed] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playerError, setPlayerError] = useState(false);
+  const [isMuted, setIsMuted] = useState(sharedMutePref);
 
-  const { isInWatchlist, addToWatchlist, removeFromWatchlist } = useWatchlist();
-
-  const clearTimers = useCallback(() => {
-    if (openTimerRef.current) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
+  const destroyPlayer = useCallback(() => {
+    if (autoplayCheckTimerRef.current) {
+      clearTimeout(autoplayCheckTimerRef.current);
+      autoplayCheckTimerRef.current = null;
     }
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
+    const player = playerInstanceRef.current;
+    playerInstanceRef.current = null;
+    if (player) {
+      try {
+        player.stopVideo();
+      } catch {
+        // Player may already be stopped/disposed
+      }
+      try {
+        player.destroy();
+      } catch {
+        // Player DOM may already be unmounted
+      }
     }
+    setIsPlaying(false);
   }, []);
 
-  const closePreview = useCallback(() => {
-    clearTimers();
-    setIsOpen(false);
-    setIframeFailed(false);
-    if (activePreviewId === instanceId) {
-      notifyActivePreview(null);
+  const collapse = useCallback(() => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
     }
-  }, [clearTimers, instanceId]);
+    isExpandedRef.current = false;
+    destroyPlayer();
+    setIsExpanded(false);
+    setPlayerError(false);
+    if (activeCardId === cardId) {
+      broadcastActiveCard(null);
+    }
+  }, [cardId, destroyPlayer]);
 
-  // Close when another card becomes active
+  // Listen to shared mute preference across all cards
   useEffect(() => {
-    const listener = (nextId) => {
-      if (nextId !== instanceId) {
-        clearTimers();
-        setIsOpen(false);
-        setIframeFailed(false);
+    const onMuteChange = (muted) => {
+      setIsMuted(muted);
+      const player = playerInstanceRef.current;
+      if (player) {
+        try {
+          if (muted) player.mute();
+          else player.unMute();
+        } catch {
+          // Ignore if player not ready
+        }
       }
     };
-    previewListeners.add(listener);
+    muteListeners.add(onMuteChange);
     return () => {
-      previewListeners.delete(listener);
-      clearTimers();
-      if (activePreviewId === instanceId) {
-        activePreviewId = null;
+      muteListeners.delete(onMuteChange);
+    };
+  }, []);
+
+  // Ensure only one card can expand/play at a time
+  useEffect(() => {
+    const onActiveChange = (nextId) => {
+      if (nextId !== cardId && isExpandedRef.current) {
+        if (hoverTimerRef.current) {
+          clearTimeout(hoverTimerRef.current);
+          hoverTimerRef.current = null;
+        }
+        isExpandedRef.current = false;
+        destroyPlayer();
+        setIsExpanded(false);
+        setPlayerError(false);
       }
     };
-  }, [clearTimers, instanceId]);
-
-  // Close preview cleanly on scroll, resize, or Escape while open
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleViewportChange = () => closePreview();
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') closePreview();
-    };
-    window.addEventListener('scroll', handleViewportChange, { passive: true });
-    window.addEventListener('resize', handleViewportChange);
-    window.addEventListener('keydown', handleKeyDown);
+    activeListeners.add(onActiveChange);
     return () => {
-      window.removeEventListener('scroll', handleViewportChange);
-      window.removeEventListener('resize', handleViewportChange);
-      window.removeEventListener('keydown', handleKeyDown);
+      activeListeners.delete(onActiveChange);
+      if (hoverTimerRef.current) {
+        clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      destroyPlayer();
+      if (activeCardId === cardId) {
+        activeCardId = null;
+      }
     };
-  }, [isOpen, closePreview]);
+  }, [cardId, destroyPlayer]);
 
-  const openAndFetch = useCallback(() => {
-    if (!wrapperRef.current) return;
-    const nextCoords = computePopoverCoords(wrapperRef.current);
-    if (!nextCoords) return;
+  // Collapse on Escape or window resize
+  useEffect(() => {
+    if (!isExpanded) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') collapse();
+    };
+    const onResize = () => collapse();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [isExpanded, collapse]);
 
-    notifyActivePreview(instanceId);
-    setCoords(nextCoords);
-    setIsOpen(true);
-    setIframeFailed(false);
+  // Mount and manage YouTube IFrame Player API when expanded and video key is ready
+  const videoKey = previewData?.video?.key || '';
+  const reducedMotion = prefersReducedMotion();
+
+  useEffect(() => {
+    if (!isExpanded || !videoKey || reducedMotion || playerError) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const mountNode = playerMountRef.current;
+    if (!mountNode) return undefined;
+
+    loadYouTubeIframeApi()
+      .then((YT) => {
+        if (cancelled || !isExpandedRef.current || !playerMountRef.current) return;
+
+        // Fresh inner div so YT.Player.destroy() never removes React's host node
+        const target = document.createElement('div');
+        playerMountRef.current.innerHTML = '';
+        playerMountRef.current.appendChild(target);
+
+        const initialMuted = sharedMutePref;
+
+        const player = new YT.Player(target, {
+          width: '100%',
+          height: '100%',
+          videoId: videoKey,
+          host: 'https://www.youtube-nocookie.com',
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            iv_load_policy: 3,
+            modestbranding: 1,
+            playsinline: 1,
+            rel: 0,
+            start: START_SECONDS,
+            end: END_SECONDS,
+            loop: 1,
+            playlist: videoKey,
+            mute: initialMuted ? 1 : 0
+          },
+          events: {
+            onReady: (event) => {
+              if (cancelled || !isExpandedRef.current) {
+                try {
+                  event.target.stopVideo();
+                  event.target.destroy();
+                } catch {
+                  // Ignore cleanup error
+                }
+                return;
+              }
+
+              try {
+                if (sharedMutePref) {
+                  event.target.mute();
+                  setIsMuted(true);
+                } else {
+                  event.target.unMute();
+                  setIsMuted(false);
+                }
+                event.target.playVideo();
+              } catch {
+                // Ignore playback API call errors
+              }
+
+              // If browser blocked unmuted autoplay, retry muted and reflect muted state on speaker
+              if (!sharedMutePref) {
+                autoplayCheckTimerRef.current = setTimeout(() => {
+                  if (cancelled || !isExpandedRef.current) return;
+                  try {
+                    const state = event.target.getPlayerState();
+                    if (state !== YT.PlayerState.PLAYING && state !== YT.PlayerState.BUFFERING) {
+                      event.target.mute();
+                      setIsMuted(true);
+                      event.target.playVideo();
+                    }
+                  } catch {
+                    // Ignore state query error
+                  }
+                }, AUTOPLAY_FALLBACK_CHECK_MS);
+              }
+            },
+            onStateChange: (event) => {
+              if (cancelled || !isExpandedRef.current) return;
+              if (event.data === YT.PlayerState.PLAYING) {
+                if (autoplayCheckTimerRef.current) {
+                  clearTimeout(autoplayCheckTimerRef.current);
+                  autoplayCheckTimerRef.current = null;
+                }
+                setIsPlaying(true);
+              } else if (event.data === YT.PlayerState.ENDED) {
+                // Loop the ~20-second clip cleanly
+                try {
+                  event.target.seekTo(START_SECONDS, true);
+                  event.target.playVideo();
+                } catch {
+                  // Ignore loop error
+                }
+              }
+            },
+            onError: () => {
+              if (!cancelled) {
+                setIsPlaying(false);
+                setPlayerError(true);
+              }
+            }
+          }
+        });
+
+        playerInstanceRef.current = player;
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPlayerError(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      destroyPlayer();
+    };
+  }, [isExpanded, videoKey, reducedMotion, playerError, destroyPlayer]);
+
+  const expand = useCallback(() => {
+    if (!slotRef.current) return;
+    const nextLayout = computeExpansionLayout(slotRef.current);
+    setLayout(nextLayout);
+    broadcastActiveCard(cardId);
+    isExpandedRef.current = true;
+    setPlayerError(false);
+    setIsPlaying(false);
+    setIsMuted(sharedMutePref);
+    setIsExpanded(true);
 
     if (!previewData) {
-      setLoading(true);
       fetchMovieHoverPreview({ movieId, title: movieTitle })
         .then((data) => {
           setPreviewData(data);
         })
         .catch(() => {
-          // Graceful fallback to passed poster / title / rating
-        })
-        .finally(() => {
-          setLoading(false);
+          // Graceful fallback to existing poster / backdrop
         });
     }
-  }, [instanceId, movieId, movieTitle, previewData]);
+  }, [cardId, movieId, movieTitle, previewData]);
 
   const handleMouseEnter = () => {
-    if (!canUseHoverPreview()) return;
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-    if (isOpen) return;
-    openTimerRef.current = setTimeout(() => {
-      openAndFetch();
+    if (!canHover() || isExpandedRef.current) return;
+    hoverTimerRef.current = setTimeout(() => {
+      expand();
     }, HOVER_DELAY_MS);
   };
 
   const handleMouseLeave = () => {
-    if (openTimerRef.current) {
-      clearTimeout(openTimerRef.current);
-      openTimerRef.current = null;
-    }
-    if (!isOpen) return;
-    closeTimerRef.current = setTimeout(() => {
-      closePreview();
-    }, CLOSE_GRACE_MS);
+    collapse();
   };
 
-  const handlePopoverEnter = () => {
-    if (closeTimerRef.current) {
-      clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
+  const handleToggleMute = (e) => {
+    e.stopPropagation();
+    const nextMuted = !isMuted;
+    setSharedMutePreference(nextMuted);
+    const player = playerInstanceRef.current;
+    if (player) {
+      try {
+        if (nextMuted) {
+          player.mute();
+        } else {
+          player.unMute();
+          player.playVideo();
+        }
+      } catch {
+        // Ignore player control error
+      }
     }
   };
 
-  const handleFocus = (e) => {
-    if (!canUseHoverPreview()) return;
-    if (e.target && typeof e.target.matches === 'function' && !e.target.matches(':focus-visible')) {
-      return;
+  const handleCardClick = () => {
+    collapse();
+    if (onOpenMovie) {
+      onOpenMovie(movieTitle || previewData?.title || displayTitle);
     }
-    clearTimers();
-    openAndFetch();
-  };
-
-  const handleBlur = (e) => {
-    const related = e.relatedTarget;
-    if (related && wrapperRef.current?.contains(related)) return;
-    if (related && related.closest?.('.hover-preview-portal')) return;
-    closePreview();
   };
 
   const resolvedTitle = previewData?.title || displayTitle || movieTitle;
-  const resolvedWatchlistTitle = movieTitle || resolvedTitle;
-  const resolvedPoster = previewData?.poster || poster || '';
-  const resolvedBackdrop = previewData?.backdrop || resolvedPoster;
   const resolvedRating =
     previewData?.vote_average !== undefined && previewData?.vote_average !== null
       ? Number(previewData.vote_average).toFixed(1)
       : rating;
-  const resolvedGenres = Array.isArray(previewData?.genres) ? previewData.genres.slice(0, 3) : [];
-  const reducedMotion = prefersReducedMotion();
-  const canPlayVideo = Boolean(
-    !reducedMotion && !iframeFailed && previewData?.video?.key
-  );
+  const resolvedBackdrop = previewData?.backdrop || previewData?.poster || poster;
+  const hasVideo = Boolean(videoKey && !reducedMotion && !playerError);
 
-  const inWatchlist = isInWatchlist(resolvedWatchlistTitle);
-
-  const handleWatchlistClick = (e) => {
-    e.stopPropagation();
-    if (inWatchlist) {
-      removeFromWatchlist(resolvedWatchlistTitle);
-    } else {
-      addToWatchlist({
-        title: resolvedWatchlistTitle,
-        poster: resolvedPoster,
-        rating: resolvedRating || 'N/A',
-        release_date: previewData?.release_date || '',
-        runtime: previewData?.runtime || '',
-        overview: previewData?.overview || '',
-        genres: resolvedGenres.join(', ')
-      });
-    }
-  };
-
-  const handleOpen = () => {
-    closePreview();
-    if (onOpenMovie) {
-      onOpenMovie(resolvedWatchlistTitle);
-    }
-  };
+  const expandedStyle = isExpanded
+    ? {
+        width: `${layout.width}px`,
+        height: `${layout.height}px`
+      }
+    : undefined;
 
   return (
     <div
-      ref={wrapperRef}
-      className="hover-preview-trigger"
+      ref={slotRef}
+      className={`inline-preview-slot ${isExpanded ? 'is-active' : ''}`}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      onFocus={handleFocus}
-      onBlur={handleBlur}
     >
-      {children}
+      {/* Resting card preserves exact grid dimensions so neighbours NEVER shift */}
+      <div className={`inline-preview-base ${isExpanded ? 'is-hidden' : ''}`}>
+        {children}
+      </div>
 
-      {isOpen && coords &&
-        createPortal(
-          <div
-            className="hover-preview-portal"
-            style={{
-              top: `${coords.top}px`,
-              left: `${coords.left}px`,
-              width: `${coords.width}px`
-            }}
-            role="region"
-            aria-label={`Preview of ${resolvedTitle}`}
-            onMouseEnter={handlePopoverEnter}
-            onMouseLeave={handleMouseLeave}
-            onClick={handleOpen}
-          >
-            {/* 16:9 Media Stage */}
-            <div className="hover-preview-media">
-              {resolvedBackdrop && (
-                <img
-                  src={resolvedBackdrop}
-                  alt={resolvedTitle}
-                  className={`hover-preview-backdrop ${!reducedMotion ? 'is-zooming' : ''}`}
-                />
-              )}
+      {/* Expanded inline 16:9 card grows from this card's own position */}
+      {isExpanded && (
+        <div
+          role="button"
+          tabIndex={0}
+          className={`inline-preview-expanded anchor-${layout.anchor}`}
+          style={expandedStyle}
+          onClick={handleCardClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleCardClick();
+            }
+          }}
+          aria-label={`Open ${resolvedTitle}`}
+        >
+          {/* Poster/backdrop remains visible until YouTube video actually starts playing */}
+          {resolvedBackdrop && (
+            <img
+              src={resolvedBackdrop}
+              alt={resolvedTitle}
+              className={`inline-preview-still ${!hasVideo && !reducedMotion ? 'is-zooming' : ''}`}
+            />
+          )}
 
-              {canPlayVideo && (
-                <iframe
-                  key={previewData.video.key}
-                  src={buildPreviewEmbedUrl(previewData.video.key)}
-                  title={`${resolvedTitle} preview`}
-                  className="hover-preview-iframe"
-                  allow="autoplay; encrypted-media; picture-in-picture"
-                  referrerPolicy="strict-origin-when-cross-origin"
-                  onError={() => setIframeFailed(true)}
-                />
-              )}
+          {/* YouTube IFrame Player API container (cropped to fill 16:9 with zero black bars) */}
+          {hasVideo && (
+            <div
+              ref={playerMountRef}
+              className={`inline-preview-video-layer ${isPlaying ? 'is-playing' : ''}`}
+              aria-hidden="true"
+            />
+          )}
 
-              <div className="hover-preview-media-fade" aria-hidden="true" />
+          {/* Subtle bottom gradient for crisp title, rating & speaker contrast */}
+          <div className="inline-preview-scrim" aria-hidden="true" />
 
-              {previewData?.video?.type && canPlayVideo && (
-                <span className="hover-preview-type-pill">
-                  <Play size={10} fill="currentColor" aria-hidden="true" />
-                  <span>{previewData.video.type}</span>
+          {/* Minimal Overlay: Title + Rating + Speaker ONLY */}
+          <div className="inline-preview-footer">
+            <div className="inline-preview-meta">
+              <h5 className="inline-preview-title">{resolvedTitle}</h5>
+              {resolvedRating && (
+                <span className="inline-preview-rating">
+                  <Star size={12} fill="#ffd700" color="#ffd700" aria-hidden="true" />
+                  <span>{resolvedRating}</span>
                 </span>
               )}
             </div>
 
-            {/* Info Panel */}
-            <div className="hover-preview-body">
-              <div className="hover-preview-title-row">
-                <h5 className="hover-preview-title">{resolvedTitle}</h5>
-                {resolvedRating && (
-                  <span className="hover-preview-rating">
-                    <Star size={12} fill="#ffd700" color="#ffd700" aria-hidden="true" />
-                    <span>{resolvedRating}</span>
-                  </span>
+            {hasVideo && (
+              <button
+                type="button"
+                className="inline-preview-mute-btn"
+                onClick={handleToggleMute}
+                aria-label={isMuted ? 'Unmute preview' : 'Mute preview'}
+                title={isMuted ? 'Unmute' : 'Mute'}
+              >
+                {isMuted ? (
+                  <VolumeX size={16} strokeWidth={2.2} aria-hidden="true" />
+                ) : (
+                  <Volume2 size={16} strokeWidth={2.2} aria-hidden="true" />
                 )}
-              </div>
-
-              {resolvedGenres.length > 0 && (
-                <div className="hover-preview-genres">
-                  {resolvedGenres.map((genre) => (
-                    <span key={genre} className="hover-preview-genre-chip">
-                      {genre}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {loading && !previewData && (
-                <div className="hover-preview-loading-bar" aria-hidden="true" />
-              )}
-
-              <div className="hover-preview-actions">
-                <button
-                  type="button"
-                  className={`hover-preview-watchlist-btn ${inWatchlist ? 'is-saved' : ''}`}
-                  onClick={handleWatchlistClick}
-                >
-                  {inWatchlist ? (
-                    <Check size={14} aria-hidden="true" />
-                  ) : (
-                    <Bookmark size={14} aria-hidden="true" />
-                  )}
-                  <span>{inWatchlist ? 'In Watchlist' : 'Add to Watchlist'}</span>
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
