@@ -48,7 +48,7 @@ body {
     padding: 0;
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
 }
 
 h1,
@@ -67,7 +67,7 @@ textarea {
 #root {
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
 }
 
 .movie {
@@ -115,7 +115,7 @@ textarea {
     min-height: 100vh;
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     box-sizing: border-box;
     transition: background-color 0.3s ease, color 0.3s ease;
 }
