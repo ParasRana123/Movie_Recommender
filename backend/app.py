@@ -1970,6 +1970,125 @@ def movie_behind_the_story_endpoint(movie_id):
     payload, status_code = fetch_movie_behind_the_story(movie_id, imdb_id=imdb_id)
     return jsonify(payload), status_code
 
+HOVER_PREVIEW_CACHE = {}
+
+def _pick_preview_video(videos_list):
+    """Pick a YouTube Clip (prefer official) first, else Teaser. Never use a full Trailer."""
+    yt_videos = [
+        v for v in (videos_list or [])
+        if str(v.get("site") or "").lower() == "youtube" and v.get("key")
+    ]
+    if not yt_videos:
+        return None
+
+    def sort_key(v):
+        return (1 if v.get("official") else 0, int(v.get("size") or 0))
+
+    clips = sorted(
+        [v for v in yt_videos if str(v.get("type") or "").lower() == "clip"],
+        key=sort_key,
+        reverse=True,
+    )
+    if clips:
+        chosen = clips[0]
+        return {
+            "key": chosen["key"],
+            "type": "Clip",
+            "official": bool(chosen.get("official")),
+            "name": chosen.get("name") or "",
+        }
+
+    teasers = sorted(
+        [v for v in yt_videos if str(v.get("type") or "").lower() == "teaser"],
+        key=sort_key,
+        reverse=True,
+    )
+    if teasers:
+        chosen = teasers[0]
+        return {
+            "key": chosen["key"],
+            "type": "Teaser",
+            "official": bool(chosen.get("official")),
+            "name": chosen.get("name") or "",
+        }
+
+    return None
+
+def fetch_movie_hover_preview(movie_id=None, title=None):
+    """Fetch lightweight metadata + Clip/Teaser video for Netflix-style hover previews."""
+    import time
+    now = time.time()
+
+    clean_id = None
+    if movie_id and str(movie_id).isdigit():
+        clean_id = int(movie_id)
+    clean_title = str(title or "").strip()
+
+    if not clean_id and not clean_title:
+        return {"error": "movie_id or title is required"}, 400
+
+    cache_key = f"id:{clean_id}" if clean_id else f"t:{clean_title.lower()}"
+    cached = HOVER_PREVIEW_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"], 200
+
+    try:
+        target_id = clean_id
+        if not target_id:
+            r_search = http_session.get(
+                f"{TMDB_BASE_URL}/search/movie?api_key={TMDB_API_KEY}&query={requests.utils.quote(clean_title)}",
+                timeout=4,
+            )
+            if r_search.status_code != 200:
+                return {"error": "Failed to resolve movie for preview"}, 502
+            results = (r_search.json() or {}).get("results") or []
+            if not results or not results[0].get("id"):
+                return {"error": f"Preview not found for '{clean_title}'"}, 404
+            target_id = int(results[0]["id"])
+
+        r_detail = http_session.get(
+            f"{TMDB_BASE_URL}/movie/{target_id}?api_key={TMDB_API_KEY}&append_to_response=videos&include_video_language=en,null",
+            timeout=5,
+        )
+        if r_detail.status_code == 404:
+            return {"error": f"Movie ID {target_id} not found"}, 404
+        if r_detail.status_code != 200:
+            return {"error": "Failed to fetch hover preview from TMDB"}, 502
+
+        m = r_detail.json() or {}
+        backdrop_path = m.get("backdrop_path")
+        poster_path = m.get("poster_path")
+        vote_avg = m.get("vote_average")
+        rating = round(float(vote_avg), 1) if vote_avg else None
+        genres = [g.get("name") for g in (m.get("genres") or []) if g.get("name")][:3]
+        video = _pick_preview_video((m.get("videos") or {}).get("results"))
+
+        payload = {
+            "movie_id": target_id,
+            "title": m.get("title") or clean_title,
+            "poster": f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else None,
+            "backdrop": f"https://image.tmdb.org/t/p/w780{backdrop_path}" if backdrop_path else None,
+            "vote_average": rating,
+            "release_date": m.get("release_date") or "",
+            "runtime": f"{m['runtime']} min" if m.get("runtime") else "",
+            "genres": genres,
+            "overview": m.get("overview") or "",
+            "video": video,
+        }
+        _bounded_cache_set(HOVER_PREVIEW_CACHE, cache_key, payload, max_size=300)
+        _bounded_cache_set(HOVER_PREVIEW_CACHE, f"id:{target_id}", payload, max_size=300)
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching hover preview ({cache_key}): {e}")
+        return {"error": "Unable to retrieve hover preview right now"}, 502
+
+@app.route('/api/movie/hover-preview')
+def movie_hover_preview_endpoint():
+    movie_id = request.args.get('id')
+    title = request.args.get('title')
+    payload, status_code = fetch_movie_hover_preview(movie_id=movie_id, title=title)
+    return jsonify(payload), status_code
+
 @app.route('/api/movie/<path:movie_title>')
 def movie_endpoint(movie_title):
     full_data = fetch_movie_full_data(movie_title)
