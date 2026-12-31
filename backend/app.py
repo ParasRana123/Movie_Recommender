@@ -1652,6 +1652,324 @@ def movie_soundtrack_endpoint(movie_id):
     payload, status_code = fetch_movie_soundtrack(movie_id, title=title, release_year=year)
     return jsonify(payload), status_code
 
+STORY_CACHE = {}
+WIKIDATA_USER_AGENT = "MovieRecommenderApp/1.0 (https://github.com/ParasRana123/Movie_Recommender)"
+
+TRUE_EVENT_KEYWORDS = (
+    "based on true story",
+    "based on a true story",
+    "based on true events",
+    "based on real life",
+    "based on real events",
+    "based on real person",
+    "based on real people",
+    "based on memoir",
+    "true story",
+)
+
+BOOK_KEYWORDS = (
+    "based on novel or book",
+    "based on novel",
+    "based on a novel",
+    "based on book",
+    "based on a book",
+    "based on young adult novel",
+    "based on non-fiction book",
+    "based on short story",
+    "based on autobiography",
+    "based on biography",
+)
+
+OTHER_ADAPTATION_KEYWORDS = (
+    ("based on comic book", "Comic Book"),
+    ("based on comic", "Comic"),
+    ("based on graphic novel", "Graphic Novel"),
+    ("based on manga", "Manga"),
+    ("based on play or musical", "Play or Musical"),
+    ("based on stage musical", "Musical"),
+    ("based on play", "Play"),
+    ("based on video game", "Video Game"),
+    ("based on tv series", "TV Series"),
+    ("based on poem", "Poem"),
+)
+
+def _classify_story_badge(source_type_label, keyword_names):
+    """Derive a truthful badge strictly from verified Wikidata P31 labels and TMDB keywords."""
+    kw_set = {str(k).strip().lower() for k in (keyword_names or []) if k}
+    st_lower = str(source_type_label or "").strip().lower()
+
+    if any(k in kw_set for k in TRUE_EVENT_KEYWORDS):
+        return "Based on True Events", "true_events"
+
+    if any(term in st_lower for term in ("comic", "graphic novel", "manga")):
+        return "Based on a Graphic Novel" if "graphic novel" in st_lower else "Based on a Comic", "comic"
+    if any(term in st_lower for term in ("video game",)):
+        return "Based on a Video Game", "game"
+    if any(term in st_lower for term in ("play", "musical", "theatre", "theater")):
+        return "Based on a Musical" if "musical" in st_lower else "Based on a Play", "play"
+    if any(term in st_lower for term in ("short story",)):
+        return "Based on a Short Story", "book"
+    if any(term in st_lower for term in ("poem",)):
+        return "Based on a Poem", "book"
+    if any(term in st_lower for term in ("non-fiction", "memoir", "biography", "autobiography", "historical event")):
+        return "Based on True Events", "true_events"
+    if any(term in st_lower for term in ("novel", "book", "literary work", "written work", "fiction")):
+        return "Based on a Book", "book"
+
+    if any(k in kw_set for k in BOOK_KEYWORDS):
+        return "Based on a Short Story" if "based on short story" in kw_set else "Based on a Book", "book"
+
+    for kw, label in OTHER_ADAPTATION_KEYWORDS:
+        if kw in kw_set:
+            article = "an" if label[0].lower() in "aeiou" else "a"
+            return f"Based on {article} {label}", "other"
+
+    if st_lower and not st_lower.startswith("q"):
+        pretty = st_lower.title()
+        article = "an" if pretty[0].lower() in "aeiou" else "a"
+        return f"Based on {article} {pretty}", "other"
+
+    return None, None
+
+def _fetch_tmdb_movie_keywords(movie_id):
+    try:
+        url = f"{TMDB_BASE_URL}/movie/{int(movie_id)}/keywords?api_key={TMDB_API_KEY}"
+        r = http_session.get(url, timeout=4)
+        if r.status_code != 200:
+            return []
+        raw_kw = (r.json() or {}).get("keywords") or []
+        return [str(k.get("name", "")).strip() for k in raw_kw if k.get("name")]
+    except Exception as e:
+        logging.warning(f"TMDB keywords lookup skipped for {movie_id}: {e}")
+        return []
+
+def _fetch_wikidata_based_on(movie_id, imdb_id=None):
+    """Query Wikidata P144 ('based on') strictly by TMDB ID (P4947) or IMDb ID (P345)."""
+    import re
+    clean_imdb = str(imdb_id or "").strip()
+    valid_imdb = bool(re.match(r"^tt\d+$", clean_imdb))
+
+    match_clause = f'{{ ?film wdt:P4947 "{int(movie_id)}". }}'
+    if valid_imdb:
+        match_clause += f' UNION {{ ?film wdt:P345 "{clean_imdb}". }}'
+
+    sparql = f"""
+    SELECT ?source ?sourceLabel ?sourceDesc ?authorLabel ?sourceTypeLabel ?article WHERE {{
+      {match_clause}
+      ?film wdt:P144 ?source.
+      OPTIONAL {{ ?source wdt:P50 ?author. }}
+      OPTIONAL {{ ?source wdt:P170 ?author. }}
+      OPTIONAL {{ ?source wdt:P31 ?sourceType. }}
+      OPTIONAL {{
+        ?article schema:about ?source;
+                 schema:isPartOf <https://en.wikipedia.org/>.
+      }}
+      OPTIONAL {{
+        ?source schema:description ?sourceDesc.
+        FILTER(LANG(?sourceDesc) = "en")
+      }}
+      SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+    }}
+    LIMIT 15
+    """
+
+    try:
+        r = http_session.get(
+            WIKIDATA_SPARQL_URL,
+            params={"query": sparql, "format": "json"},
+            headers={
+                "User-Agent": WIKIDATA_USER_AGENT,
+                "Accept": "application/sparql-results+json",
+            },
+            timeout=5,
+        )
+        if r.status_code != 200:
+            logging.warning(f"Wikidata P144 lookup returned {r.status_code} for {movie_id}")
+            return None
+        bindings = (r.json() or {}).get("results", {}).get("bindings", [])
+        if not bindings:
+            return None
+
+        # Aggregate fields for the first valid source entity
+        source_uri = bindings[0].get("source", {}).get("value")
+        if not source_uri:
+            return None
+
+        source_label = ""
+        source_desc = ""
+        authors = []
+        type_labels = []
+        article_url = ""
+
+        for row in bindings:
+            if row.get("source", {}).get("value") != source_uri:
+                continue
+            lbl = row.get("sourceLabel", {}).get("value", "").strip()
+            if lbl and not lbl.startswith("Q") and not source_label:
+                source_label = lbl
+            desc = row.get("sourceDesc", {}).get("value", "").strip()
+            if desc and not source_desc:
+                source_desc = desc
+            author = row.get("authorLabel", {}).get("value", "").strip()
+            if author and not author.startswith("Q") and author not in authors:
+                authors.append(author)
+            t_lbl = row.get("sourceTypeLabel", {}).get("value", "").strip()
+            if t_lbl and not t_lbl.startswith("Q") and t_lbl not in type_labels:
+                type_labels.append(t_lbl)
+            art = row.get("article", {}).get("value", "").strip()
+            if art and art.startswith("https://en.wikipedia.org/wiki/") and not article_url:
+                article_url = art
+
+        if not source_label:
+            return None
+
+        # Prefer specific adaptation types over generic "literary work" / "written work"
+        preferred_order = (
+            "non-fiction book",
+            "historical novel",
+            "fantasy novel",
+            "science fiction novel",
+            "novel",
+            "autobiography",
+            "memoir",
+            "biography",
+            "short story",
+            "graphic novel",
+            "comic book",
+            "manga",
+            "stage musical",
+            "musical",
+            "play",
+            "video game",
+            "poem",
+            "book",
+        )
+        chosen_type = ""
+        for pref in preferred_order:
+            match = next((t for t in type_labels if pref in t.lower()), None)
+            if match:
+                chosen_type = match
+                break
+        if not chosen_type and type_labels:
+            chosen_type = type_labels[0]
+
+        return {
+            "source_title": source_label,
+            "source_desc": source_desc,
+            "author": ", ".join(authors[:2]) if authors else None,
+            "source_type": chosen_type or None,
+            "wikipedia_url": article_url or None,
+        }
+    except Exception as e:
+        logging.warning(f"Wikidata P144 lookup skipped for {movie_id}: {e}")
+        return None
+
+def _fetch_wikipedia_summary(wikipedia_url):
+    """Fetch concise factual extract from Wikipedia REST API for a verified article URL."""
+    if not wikipedia_url or "en.wikipedia.org/wiki/" not in wikipedia_url:
+        return None, None
+    try:
+        page_slug = wikipedia_url.split("/wiki/", 1)[1].split("#", 1)[0]
+        if not page_slug:
+            return None, None
+        api_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{page_slug}"
+        r = http_session.get(
+            api_url,
+            headers={"User-Agent": WIKIDATA_USER_AGENT},
+            timeout=4,
+        )
+        if r.status_code != 200:
+            return None, wikipedia_url
+        data = r.json() or {}
+        extract = str(data.get("extract") or "").strip()
+        canonical = (
+            data.get("content_urls", {}).get("desktop", {}).get("page")
+            or wikipedia_url
+        )
+        return (extract or None), canonical
+    except Exception as e:
+        logging.warning(f"Wikipedia summary skipped for {wikipedia_url}: {e}")
+        return None, wikipedia_url
+
+def fetch_movie_behind_the_story(movie_id, imdb_id=None):
+    """Fetch verified adaptation/true-story origin via TMDB keywords + Wikidata P144 + Wikipedia."""
+    import time
+    now = time.time()
+    cache_key = int(movie_id)
+    cached = STORY_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 1800):
+        return cached["data"], 200
+
+    try:
+        keywords = _fetch_tmdb_movie_keywords(cache_key)
+        wikidata = _fetch_wikidata_based_on(cache_key, imdb_id=imdb_id)
+
+        matched_keywords = [
+            k for k in keywords
+            if k.lower() in TRUE_EVENT_KEYWORDS
+            or k.lower() in BOOK_KEYWORDS
+            or any(k.lower() == pair[0] for pair in OTHER_ADAPTATION_KEYWORDS)
+        ]
+
+        badge, kind = _classify_story_badge(
+            wikidata.get("source_type") if wikidata else None,
+            matched_keywords,
+        )
+
+        if not wikidata and not badge:
+            payload = {"has_story": False, "movie_id": cache_key, "story": None}
+            _bounded_cache_set(STORY_CACHE, cache_key, payload, max_size=250)
+            return payload, 200
+
+        if wikidata:
+            wiki_extract, wiki_url = _fetch_wikipedia_summary(wikidata.get("wikipedia_url"))
+            description = wiki_extract or wikidata.get("source_desc") or None
+            story = {
+                "badge": badge or "Based on a Source Work",
+                "kind": kind or "other",
+                "source_title": wikidata["source_title"],
+                "author": wikidata.get("author"),
+                "source_type": wikidata.get("source_type"),
+                "description": description,
+                "wikipedia_url": wiki_url if wikidata.get("wikipedia_url") else None,
+                "from_wikipedia": bool(wiki_extract),
+                "origin": "wikidata_wikipedia" if wiki_extract else "wikidata",
+            }
+        else:
+            neutral_map = {
+                "Based on True Events": "TMDB lists this film as inspired by real-life events.",
+                "Based on a Book": "TMDB lists this film as adapted from a book or novel.",
+                "Based on a Short Story": "TMDB lists this film as adapted from a short story.",
+            }
+            description = neutral_map.get(
+                badge,
+                f"TMDB lists this film as {badge.lower()}.",
+            )
+            story = {
+                "badge": badge,
+                "kind": kind or "other",
+                "source_title": None,
+                "author": None,
+                "source_type": None,
+                "description": description,
+                "wikipedia_url": None,
+                "from_wikipedia": False,
+                "origin": "tmdb_keywords",
+            }
+
+        payload = {"has_story": True, "movie_id": cache_key, "story": story}
+        _bounded_cache_set(STORY_CACHE, cache_key, payload, max_size=250)
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching Behind the Story for {cache_key}: {e}")
+        return {"error": "Unable to retrieve origin story details right now"}, 502
+
+@app.route('/api/movie/<int:movie_id>/behind-the-story')
+def movie_behind_the_story_endpoint(movie_id):
+    imdb_id = request.args.get('imdb_id')
+    payload, status_code = fetch_movie_behind_the_story(movie_id, imdb_id=imdb_id)
+    return jsonify(payload), status_code
+
 @app.route('/api/movie/<path:movie_title>')
 def movie_endpoint(movie_title):
     full_data = fetch_movie_full_data(movie_title)
