@@ -537,7 +537,7 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
       {/* 8. Recommended Movies Section */}
       {recMoviesList && recMoviesList.length > 0 && (
-        <div className="section-container" style={{ maxWidth: '1400px', margin: '45px auto 30px auto', padding: '0 20px', width: '100%', boxSizing: 'border-box' }}>
+        <div className="section-container recommended-section-outer" style={{ maxWidth: '1400px', margin: '45px auto 30px auto', padding: '0 20px', width: '100%', boxSizing: 'border-box' }}>
           <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
             <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
               <span style={{ color: '#e50914', fontSize: '28px', fontWeight: 'bold' }}>|</span> More Like This
