@@ -221,6 +221,58 @@ export async function fetchMovieBehindTheStory(
   return request;
 }
 
+// In-memory cache & in-flight deduplication for Netflix-style hover previews
+const HOVER_PREVIEW_CACHE = new Map();
+const HOVER_PREVIEW_INFLIGHT = new Map();
+const HOVER_PREVIEW_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * Fetch lightweight metadata + Clip/Teaser video for a movie hover preview.
+ * Accepts either numeric movieId or movie title (fetched lazily only on hover).
+ */
+export async function fetchMovieHoverPreview({ movieId = null, title = '' } = {}) {
+  const cleanId = movieId && /^\d+$/.test(String(movieId).trim()) ? String(movieId).trim() : '';
+  const cleanTitle = String(title || '').trim();
+  if (!cleanId && !cleanTitle) {
+    throw new Error('movieId or title is required for hover preview');
+  }
+
+  const cacheKey = cleanId ? `id:${cleanId}` : `t:${cleanTitle.toLowerCase()}`;
+  const cached = HOVER_PREVIEW_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < HOVER_PREVIEW_TTL_MS) {
+    return cached.data;
+  }
+  const inflight = HOVER_PREVIEW_INFLIGHT.get(cacheKey);
+  if (inflight) {
+    return inflight;
+  }
+
+  const params = new URLSearchParams();
+  if (cleanId) params.set('id', cleanId);
+  if (cleanTitle) params.set('title', cleanTitle);
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/movie/hover-preview?${params.toString()}`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch hover preview');
+      }
+      const data = await res.json();
+      HOVER_PREVIEW_CACHE.set(cacheKey, { timestamp: Date.now(), data });
+      if (data?.movie_id) {
+        HOVER_PREVIEW_CACHE.set(`id:${data.movie_id}`, { timestamp: Date.now(), data });
+      }
+      return data;
+    } finally {
+      HOVER_PREVIEW_INFLIGHT.delete(cacheKey);
+    }
+  })();
+
+  HOVER_PREVIEW_INFLIGHT.set(cacheKey, request);
+  return request;
+}
+
 /**
  * Fetch suggestions list for autocomplete
  */
