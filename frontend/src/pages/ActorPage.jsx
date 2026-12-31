@@ -1,215 +1,337 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ChevronDown, ChevronUp, Film, Star } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import Loader from '../components/Loader';
-import { fetchActorDetails } from '../api/movieApi';
+import ActorHero from '../components/ActorHero';
+import ActorAboutSection from '../components/ActorAboutSection';
+import { fetchActorDetails, fetchMovieImages } from '../api/movieApi';
 import { useTheme } from '../context/ThemeContext';
+import {
+  computeActorStats,
+  getTopRatedMovies,
+  isUsableImageUrl,
+  parseNumericRating,
+  parseReleaseYear
+} from '../utils/actorHelpers';
+
+const INITIAL_VISIBLE_MOVIES = 10;
+
+const SORT_TABS = [
+  { id: 'popular', label: 'Popular' },
+  { id: 'newest', label: 'Newest' },
+  { id: 'top_rated', label: 'Top Rated' }
+];
+
+const pickBestBackdrop = (imagesData) => {
+  const backdrops = Array.isArray(imagesData?.backdrops) ? imagesData.backdrops : [];
+  if (backdrops.length === 0) return '';
+
+  // Prefer high-resolution widescreen backdrops (no text preferred when available)
+  const candidates = [...backdrops].sort((a, b) => {
+    const aTextless = !a?.iso_639_1 ? 1 : 0;
+    const bTextless = !b?.iso_639_1 ? 1 : 0;
+    if (bTextless !== aTextless) return bTextless - aTextless;
+    return (b?.width || 0) - (a?.width || 0);
+  });
+
+  const chosen = candidates[0];
+  if (chosen?.original_url) return chosen.original_url;
+  if (chosen?.w1280_url) return chosen.w1280_url;
+  if (chosen?.file_path) return `https://image.tmdb.org/t/p/original${chosen.file_path}`;
+  return '';
+};
 
 export default function ActorPage() {
   const { actorId } = useParams();
   const navigate = useNavigate();
   const { isDark } = useTheme();
-  const [actorData, setActorData] = useState(null);
-  const [movies, setMovies] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+
+  const [fetchedState, setFetchedState] = useState({
+    id: '',
+    actor: null,
+    movies: [],
+    error: false
+  });
+  const [heroBackdropUrl, setHeroBackdropUrl] = useState('');
+  const [activeSort, setActiveSort] = useState('popular');
+  const [showAllMovies, setShowAllMovies] = useState(false);
+  const [brokenPosters, setBrokenPosters] = useState(() => new Set());
 
   useEffect(() => {
-    if (!actorId) return;
+    if (!actorId) return undefined;
     let isMounted = true;
-    setLoading(true);
-    setError(false);
 
     fetchActorDetails(actorId)
-      .then(data => {
-        if (isMounted) {
-          setActorData(data.actor);
-          setMovies(data.movies || []);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+      .then((data) => {
+        if (!isMounted) return;
+        setFetchedState({
+          id: actorId,
+          actor: data.actor || null,
+          movies: Array.isArray(data.movies) ? data.movies : [],
+          error: !data.actor
+        });
+        setActiveSort('popular');
+        setShowAllMovies(false);
+        setBrokenPosters(new Set());
+        setHeroBackdropUrl('');
+        window.scrollTo({ top: 0, behavior: 'auto' });
       })
-      .catch(err => {
-        if (isMounted) {
-          console.error(err);
-          setError(true);
-        }
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error(err);
+        setFetchedState({ id: actorId, actor: null, movies: [], error: true });
       });
 
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [actorId]);
 
+  const isCurrent = fetchedState.id === actorId;
+  const loading = Boolean(actorId && !isCurrent);
+  const error = !actorId || (isCurrent && fetchedState.error);
+  const actorData = isCurrent ? fetchedState.actor : null;
+  const movies = useMemo(
+    () => (isCurrent ? fetchedState.movies : []),
+    [isCurrent, fetchedState.movies]
+  );
+
+  const stats = useMemo(() => computeActorStats(movies), [movies]);
+  const careerHighlights = useMemo(() => getTopRatedMovies(movies, 6), [movies]);
+  const topRatedMovieId = careerHighlights[0]?.id || movies[0]?.id || null;
+
+  // Fetch a widescreen backdrop from the actor's top-rated movie using existing cached endpoint
+  useEffect(() => {
+    if (!topRatedMovieId || !/^\d+$/.test(String(topRatedMovieId))) {
+      return undefined;
+    }
+    let cancelled = false;
+
+    fetchMovieImages(topRatedMovieId)
+      .then((imagesData) => {
+        if (cancelled) return;
+        const url = pickBestBackdrop(imagesData);
+        if (url) setHeroBackdropUrl(url);
+      })
+      .catch(() => {
+        // Fallback to ambient actor portrait handled cleanly inside ActorHero
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [topRatedMovieId]);
+
+  const sortedMovies = useMemo(() => {
+    if (movies.length === 0) return [];
+    if (activeSort === 'popular') {
+      // Backend already sorts credits by (vote_count, popularity) descending
+      return movies;
+    }
+
+    const copy = [...movies];
+    if (activeSort === 'newest') {
+      copy.sort((a, b) => {
+        const yearA = parseReleaseYear(a?.release_year);
+        const yearB = parseReleaseYear(b?.release_year);
+        if (yearA === null && yearB === null) return 0;
+        if (yearA === null) return 1;
+        if (yearB === null) return -1;
+        return yearB - yearA;
+      });
+      return copy;
+    }
+
+    // top_rated
+    copy.sort((a, b) => {
+      const ratingA = parseNumericRating(a?.rating);
+      const ratingB = parseNumericRating(b?.rating);
+      if (ratingA === null && ratingB === null) return 0;
+      if (ratingA === null) return 1;
+      if (ratingB === null) return -1;
+      return ratingB - ratingA;
+    });
+    return copy;
+  }, [movies, activeSort]);
+
+  const visibleMovies = showAllMovies
+    ? sortedMovies
+    : sortedMovies.slice(0, INITIAL_VISIBLE_MOVIES);
+  const hasMoreMovies = sortedMovies.length > INITIAL_VISIBLE_MOVIES;
+
+  const handleSortChange = (tabId) => {
+    setActiveSort(tabId);
+    setShowAllMovies(false);
+  };
+
+  const handlePosterError = (key) => {
+    setBrokenPosters((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  };
+
   const headingColor = isDark ? '#ffffff' : '#333333';
-  const subtitleColor = isDark ? '#aaaaaa' : '#777777';
 
   return (
-    <div id="content" style={{ minHeight: '100vh', paddingBottom: '60px' }}>
+    <div id="content" className="actor-page">
       <Navbar onSearchMovie={(title) => navigate(`/movie/${encodeURIComponent(title)}`)} />
 
       {loading && <Loader />}
 
       {error && !loading && (
-        <div className="fail" style={{ display: 'block', textAlign: 'center', marginTop: '30px' }}>
+        <div className="fail actor-error-state">
           <h3 style={{ color: headingColor }}>Sorry! Actor details could not be loaded.</h3>
         </div>
       )}
 
       {actorData && !loading && (
-        <div id="actor-main-content">
-          {/* Cinematic Hero Banner */}
-          <div id="mycontent">
-            <div id="mcontent" style={{ position: 'relative', minHeight: '65vh', overflow: 'hidden', backgroundColor: '#000000', padding: '30px 0' }}>
-              {/* Blurred Background Backdrop */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  backgroundImage: `url('${actorData.profile}')`,
-                  backgroundSize: 'cover',
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'center 25%',
-                  filter: 'blur(8px) brightness(35%)',
-                  transform: 'scale(1.1)',
-                  zIndex: 0
-                }}
-              />
+        <main id="actor-main-content" className="actor-main-content">
+          {/* 1. Hero Banner */}
+          <ActorHero
+            actorData={actorData}
+            stats={stats}
+            backdropUrl={heroBackdropUrl}
+          />
 
-              {/* Left Dark Gradient Overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '50%',
-                  height: '100%',
-                  background: 'linear-gradient(to right, rgba(0,0,0,0.85) 60%, transparent)',
-                  zIndex: 1
-                }}
-              />
+          {/* 2. About the Actor (Biography + Quick Facts + Career Highlights) */}
+          <ActorAboutSection
+            actorData={actorData}
+            stats={stats}
+            careerHighlights={careerHighlights}
+            headingColor={headingColor}
+          />
 
-              {/* Full Darkening Overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  background: 'rgba(0, 0, 0, 0.4)',
-                  zIndex: 1
-                }}
-              />
-
-              {/* Actor Profile Poster (Large screens) */}
-              <div className="poster-lg" style={{ position: 'relative', zIndex: 2, paddingLeft: '80px' }}>
-                <img
-                  className="poster"
-                  style={{ borderRadius: '40px', display: 'block' }}
-                  height="400"
-                  width="260"
-                  src={actorData.profile}
-                  alt={actorData.name}
-                />
-              </div>
-
-              {/* Actor Profile Poster (Mobile screens) */}
-              <div className="poster-sm text-center" style={{ position: 'relative', zIndex: 2 }}>
-                <img
-                  className="poster"
-                  style={{ borderRadius: '40px', marginTop: '20px', marginBottom: '20px' }}
-                  height="320"
-                  width="220"
-                  src={actorData.profile}
-                  alt={actorData.name}
-                />
-              </div>
-
-              {/* Actor Details Text Section */}
-              <div id="details" style={{ position: 'relative', zIndex: 3, color: 'white', padding: '20px 40px', maxWidth: '850px' }}>
-                <h2 id="title" style={{ color: '#ffffff', fontWeight: 'bold', marginBottom: '15px', fontSize: '34px', letterSpacing: '0.5px' }}>
-                  {actorData.name}
-                </h2>
-                <h6 style={{ color: '#e50914', fontWeight: 'bold', fontSize: '15px', marginBottom: '12px' }}>
-                  PROFESSION: &nbsp;<span style={{ color: '#ffffff', fontWeight: 'normal' }}>{actorData.known_for_department || 'Acting'}</span>
-                </h6>
-
-                {actorData.birthday && actorData.birthday !== 'Unknown' && (
-                  <h6 style={{ fontSize: '15px', marginBottom: '12px', fontWeight: 'bold' }}>
-                    BORN: &nbsp;<span style={{ color: '#e0e0e0', fontWeight: 'normal' }}>{actorData.birthday}</span>
-                  </h6>
-                )}
-
-                {actorData.birth_place && actorData.birth_place !== 'Unknown' && (
-                  <h6 style={{ fontSize: '15px', marginBottom: '12px', fontWeight: 'bold' }}>
-                    PLACE OF BIRTH: &nbsp;<span style={{ color: '#e0e0e0', fontWeight: 'normal' }}>{actorData.birth_place}</span>
-                  </h6>
-                )}
-
-                <h6 style={{ maxWidth: '95%', fontSize: '15px', fontWeight: 'bold', marginTop: '15px' }}>
-                  BIOGRAPHY: <br /><br />
-                  <span className="actor-bio-scroll">
-                    {actorData.biography || 'Biography not available for this actor.'}
-                  </span>
-                </h6>
-              </div>
-            </div>
-          </div>
-
-          {/* Known For Movies Section (1-Line Horizontal Swipe on Mobile) */}
-          {movies && movies.length > 0 && (
-            <div className="section-container" style={{ marginTop: '45px', marginBottom: '40px' }}>
-              <div className="movie">
-                <center>
-                  <h3 style={{ color: headingColor, fontWeight: 'bold', letterSpacing: '0.5px' }}>KNOWN FOR MOVIES</h3>
-                  <h5 style={{ color: subtitleColor, fontSize: '15px' }}>(Click any of the movies to view full details and recommendations)</h5>
-                </center>
-              </div>
-
-              <div className="movie-content recommended-content-scroll">
-                {movies.map((m, idx) => (
-                  <div
-                    key={idx}
-                    className="card recommended-card-item"
-                    style={{ borderRadius: '18px' }}
-                    title={m.title}
-                    onClick={() => navigate(`/movie/${encodeURIComponent(m.title)}`)}
+          {/* 3. Known For Filmography */}
+          {sortedMovies.length > 0 && (
+            <section
+              className="section-container actor-known-for-section"
+              aria-labelledby="actor-known-for-heading"
+            >
+              <div className="actor-known-for-header">
+                <div className="reviews-heading-row">
+                  <h3
+                    id="actor-known-for-heading"
+                    className="director-section-heading"
+                    style={{ color: headingColor }}
                   >
-                    <div className="imghvr">
-                      <img
-                        className="card-img-top"
-                        alt={`${m.title} - poster`}
-                        src={m.poster || 'https://via.placeholder.com/240x360?text=No+Poster'}
-                      />
-                      <figcaption className="fig">
-                        <button className="card-btn btn btn-danger"> View Movie </button>
-                      </figcaption>
-                    </div>
-                    <div className="card-body" style={{ padding: '10px 8px', textAlign: 'center' }}>
-                      <h5 className="card-title" style={{ fontSize: '14px', fontWeight: 'bold', margin: '0 0 4px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        {m.title}
-                      </h5>
-                      {m.character && (
-                        <h6 style={{ color: isDark ? '#aaa' : '#777', fontSize: '12px', margin: '0 0 4px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          as {m.character}
-                        </h6>
-                      )}
-                      {m.release_year && (
-                        <span style={{ fontSize: '12px', color: '#e50914', fontWeight: '600' }}>
-                          {m.release_year} {m.rating && m.rating !== 'N/A' && m.rating !== '0' ? `• ★ ${m.rating}` : ''}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                    <span className="director-heading-accent" aria-hidden="true">|</span>
+                    Known For
+                  </h3>
+                  <span className="reviews-count-pill">
+                    {sortedMovies.length} {sortedMovies.length === 1 ? 'movie' : 'movies'}
+                  </span>
+                </div>
+
+                {/* Sort Pills reusing Gallery filter toggle */}
+                <div
+                  className="gallery-tabs actor-sort-tabs"
+                  role="tablist"
+                  aria-label="Sort known for movies"
+                >
+                  {SORT_TABS.map((tab) => {
+                    const isActive = activeSort === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        className={`gallery-tab-btn ${isActive ? 'is-active' : ''}`}
+                        onClick={() => handleSortChange(tab.id)}
+                      >
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+
+              <div className="actor-movies-grid">
+                {visibleMovies.map((m, idx) => {
+                  const posterKey = m.id || `${m.title}-${idx}`;
+                  const showPoster = isUsableImageUrl(m.poster) && !brokenPosters.has(posterKey);
+                  const numericRating = parseNumericRating(m.rating);
+                  const characterText =
+                    m.character && m.character !== 'Unknown Role' ? m.character : '';
+
+                  return (
+                    <button
+                      key={posterKey}
+                      type="button"
+                      className="franchise-card actor-movie-card"
+                      onClick={() => navigate(`/movie/${encodeURIComponent(m.title)}`)}
+                      title={`Open ${m.title}`}
+                    >
+                      <div className="franchise-poster-wrap">
+                        {showPoster ? (
+                          <img
+                            src={m.poster}
+                            alt={`${m.title} poster`}
+                            loading="lazy"
+                            decoding="async"
+                            className="franchise-poster-img"
+                            onError={() => handlePosterError(posterKey)}
+                          />
+                        ) : (
+                          <div className="franchise-poster-fallback">
+                            <Film size={28} aria-hidden="true" />
+                            <span>{m.title}</span>
+                          </div>
+                        )}
+
+                        {numericRating !== null && (
+                          <span className="franchise-rating-badge">
+                            <Star size={11} fill="#ffd700" color="#ffd700" aria-hidden="true" />
+                            <span>{numericRating.toFixed(1)}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="franchise-card-body actor-movie-card-body">
+                        <h5 className="franchise-card-title">{m.title}</h5>
+                        {characterText && (
+                          <p className="actor-movie-character">{characterText}</p>
+                        )}
+                        {m.release_year && (
+                          <div className="franchise-card-meta">
+                            <span>{m.release_year}</span>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {hasMoreMovies && (
+                <div className="soundtrack-toggle-wrap actor-toggle-wrap">
+                  <button
+                    type="button"
+                    className="soundtrack-view-all-btn"
+                    onClick={() => setShowAllMovies((prev) => !prev)}
+                    aria-expanded={showAllMovies}
+                  >
+                    {showAllMovies ? (
+                      <>
+                        <ChevronUp size={15} aria-hidden="true" />
+                        <span>Show less</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown size={15} aria-hidden="true" />
+                        <span>View all ({sortedMovies.length})</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </section>
           )}
-        </div>
+        </main>
       )}
     </div>
   );
