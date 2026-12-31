@@ -219,7 +219,10 @@ export async function fetchMovieDetails(title) {
 
 const ACTOR_IMAGES_CACHE = new Map();
 const ACTOR_IMAGES_INFLIGHT = new Map();
+const ACTOR_COSTARS_CACHE = new Map();
+const ACTOR_COSTARS_INFLIGHT = new Map();
 const ACTOR_EXTRA_TTL_MS = 30 * 60 * 1000;
+const ACTOR_COSTARS_TTL_MS = 60 * 60 * 1000;
 
 /**
  * Fetch profile photos (max 20) for an actor from backend TMDB proxy.
@@ -261,6 +264,52 @@ export async function fetchActorImages(actorId, { forceRefresh = false } = {}) {
   })();
 
   ACTOR_IMAGES_INFLIGHT.set(key, request);
+  return request;
+}
+
+/**
+ * Fetch top 10 frequent co-stars (2+ shared movies) for an actor from backend TMDB proxy.
+ */
+export async function fetchActorFrequentCostars(actorId, { forceRefresh = false } = {}) {
+  const key = actorId ? String(actorId).trim() : '';
+  if (!key || !/^\d+$/.test(key)) {
+    throw new Error('A valid numeric actor ID is required to fetch co-stars');
+  }
+
+  if (!forceRefresh) {
+    const cached = ACTOR_COSTARS_CACHE.get(key);
+    if (cached && Date.now() - cached.timestamp < ACTOR_COSTARS_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = ACTOR_COSTARS_INFLIGHT.get(key);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/actor/${encodeURIComponent(key)}/frequent-costars`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch frequent co-stars');
+      }
+      const data = await res.json();
+      const normalized = {
+        actor_id: data.actor_id ?? Number(key),
+        costars: Array.isArray(data.costars) ? data.costars : [],
+        analyzed_movies: Number(data.analyzed_movies || 0),
+        total_eligible_movies: Number(data.total_eligible_movies || 0),
+        is_capped: Boolean(data.is_capped),
+      };
+      ACTOR_COSTARS_CACHE.set(key, { timestamp: Date.now(), data: normalized });
+      return normalized;
+    } finally {
+      ACTOR_COSTARS_INFLIGHT.delete(key);
+    }
+  })();
+
+  ACTOR_COSTARS_INFLIGHT.set(key, request);
   return request;
 }
 
