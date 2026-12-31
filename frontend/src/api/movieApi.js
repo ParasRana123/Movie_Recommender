@@ -165,6 +165,62 @@ export async function fetchMovieSoundtrack(
   return request;
 }
 
+// In-memory cache & in-flight deduplication for Behind the Story metadata
+const MOVIE_STORY_CACHE = new Map();
+const MOVIE_STORY_INFLIGHT = new Map();
+const MOVIE_STORY_TTL_MS = 30 * 60 * 1000;
+
+/**
+ * Fetch verified adaptation / true-story metadata for a movie (TMDB keywords + Wikidata P144).
+ */
+export async function fetchMovieBehindTheStory(
+  movieId,
+  { imdbId = '', forceRefresh = false } = {}
+) {
+  const key = movieId ? String(movieId).trim() : '';
+  if (!key || !/^\d+$/.test(key)) {
+    throw new Error('A valid numeric movie ID is required to fetch origin story');
+  }
+
+  if (!forceRefresh) {
+    const cached = MOVIE_STORY_CACHE.get(key);
+    if (cached && Date.now() - cached.timestamp < MOVIE_STORY_TTL_MS) {
+      return cached.data;
+    }
+    const inflight = MOVIE_STORY_INFLIGHT.get(key);
+    if (inflight) {
+      return inflight;
+    }
+  }
+
+  const query = imdbId && /^tt\d+$/.test(String(imdbId).trim())
+    ? `?imdb_id=${encodeURIComponent(String(imdbId).trim())}`
+    : '';
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE}/movie/${encodeURIComponent(key)}/behind-the-story${query}`);
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Failed to fetch origin story');
+      }
+      const data = await res.json();
+      const normalized = {
+        has_story: Boolean(data.has_story && data.story),
+        movie_id: data.movie_id ?? Number(key),
+        story: data.story || null,
+      };
+      MOVIE_STORY_CACHE.set(key, { timestamp: Date.now(), data: normalized });
+      return normalized;
+    } finally {
+      MOVIE_STORY_INFLIGHT.delete(key);
+    }
+  })();
+
+  MOVIE_STORY_INFLIGHT.set(key, request);
+  return request;
+}
+
 /**
  * Fetch suggestions list for autocomplete
  */
