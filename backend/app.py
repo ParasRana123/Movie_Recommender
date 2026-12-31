@@ -566,7 +566,10 @@ def fetch_actor_from_tmdb(actor_identifier):
                 "character": character,
                 "poster": poster_url,
                 "release_year": release_year,
-                "rating": rating_formatted
+                "release_date": rel_date or "",
+                "rating": rating_formatted,
+                "vote_count": int(m.get("vote_count") or 0),
+                "genre_ids": m.get("genre_ids") or []
             })
 
         return actor_info, actor_movies
