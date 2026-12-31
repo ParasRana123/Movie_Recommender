@@ -1046,6 +1046,121 @@ def api_movie_images(movie_id):
     payload, status_code = fetch_movie_images(movie_id)
     return jsonify(payload), status_code
 
+ACTOR_IMAGES_CACHE = {}
+ACTOR_EXTERNAL_IDS_CACHE = {}
+
+def fetch_actor_images(actor_id):
+    """Fetch profile photos for an actor from TMDB (max 20) with 30-min caching."""
+    import time
+    now = time.time()
+    cache_key = int(actor_id)
+    cached = ACTOR_IMAGES_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 1800):
+        return cached["data"], 200
+
+    try:
+        url = f"{TMDB_BASE_URL}/person/{cache_key}/images?api_key={TMDB_API_KEY}"
+        r = http_session.get(url, timeout=6)
+        if r.status_code == 404:
+            return {"error": f"Images not found for actor ID {cache_key}"}, 404
+        if r.status_code != 200:
+            logging.error(f"TMDB actor images request failed for {cache_key}: {r.status_code}")
+            return {"error": "Failed to fetch actor images from TMDB"}, 502
+
+        raw = r.json() or {}
+        valid = [img for img in (raw.get("profiles") or []) if img.get("file_path")]
+        valid.sort(
+            key=lambda x: (
+                float(x.get("vote_average") or 0),
+                int(x.get("vote_count") or 0),
+                int(x.get("width") or 0),
+            ),
+            reverse=True,
+        )
+        seen = set()
+        photos = []
+        for img in valid:
+            fp = img["file_path"]
+            if fp in seen:
+                continue
+            seen.add(fp)
+            photos.append({
+                "file_path": fp,
+                "thumbnail": f"https://image.tmdb.org/t/p/w500{fp}",
+                "full": f"https://image.tmdb.org/t/p/original{fp}",
+                "width": int(img.get("width") or 0),
+                "height": int(img.get("height") or 0),
+                "aspect_ratio": round(float(img.get("aspect_ratio") or 0), 3),
+                "vote_average": round(float(img.get("vote_average") or 0), 1),
+                "vote_count": int(img.get("vote_count") or 0),
+                "type": "photo",
+            })
+            if len(photos) >= 20:
+                break
+
+        payload = {
+            "person_id": cache_key,
+            "photos": photos,
+            "total": len(photos),
+        }
+        if len(ACTOR_IMAGES_CACHE) > 250:
+            oldest_key = min(ACTOR_IMAGES_CACHE, key=lambda k: ACTOR_IMAGES_CACHE[k]["timestamp"])
+            ACTOR_IMAGES_CACHE.pop(oldest_key, None)
+        ACTOR_IMAGES_CACHE[cache_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching actor images for {cache_key}: {e}")
+        return {"error": "Unable to retrieve actor images right now"}, 502
+
+def fetch_actor_external_ids(actor_id):
+    """Fetch external social IDs (IMDb, Instagram, X) for an actor from TMDB with 30-min caching."""
+    import time
+    now = time.time()
+    cache_key = int(actor_id)
+    cached = ACTOR_EXTERNAL_IDS_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 1800):
+        return cached["data"], 200
+
+    try:
+        url = f"{TMDB_BASE_URL}/person/{cache_key}/external_ids?api_key={TMDB_API_KEY}"
+        r = http_session.get(url, timeout=6)
+        if r.status_code == 404:
+            return {"error": f"External IDs not found for actor ID {cache_key}"}, 404
+        if r.status_code != 200:
+            logging.error(f"TMDB actor external_ids request failed for {cache_key}: {r.status_code}")
+            return {"error": "Failed to fetch actor external IDs from TMDB"}, 502
+
+        raw = r.json() or {}
+        clean = lambda val: str(val).strip() if val and str(val).strip() else None
+        payload = {
+            "person_id": cache_key,
+            "imdb_id": clean(raw.get("imdb_id")),
+            "instagram_id": clean(raw.get("instagram_id")),
+            "twitter_id": clean(raw.get("twitter_id")),
+        }
+        if len(ACTOR_EXTERNAL_IDS_CACHE) > 250:
+            oldest_key = min(ACTOR_EXTERNAL_IDS_CACHE, key=lambda k: ACTOR_EXTERNAL_IDS_CACHE[k]["timestamp"])
+            ACTOR_EXTERNAL_IDS_CACHE.pop(oldest_key, None)
+        ACTOR_EXTERNAL_IDS_CACHE[cache_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error fetching actor external IDs for {cache_key}: {e}")
+        return {"error": "Unable to retrieve actor social links right now"}, 502
+
+@app.route('/api/actor/<int:actor_id>/images', methods=['GET', 'OPTIONS'])
+def api_actor_images(actor_id):
+    if request.method == 'OPTIONS':
+        return jsonify({"status": "ok"}), 200
+    payload, status_code = fetch_actor_images(actor_id)
+    return jsonify(payload), status_code
+
+@app.route('/api/actor/<int:actor_id>/external-ids', methods=['GET', 'OPTIONS'])
+def api_actor_external_ids(actor_id):
+    if request.method == 'OPTIONS':
+        return jsonify({"status": "ok"}), 200
+    payload, status_code = fetch_actor_external_ids(actor_id)
+    return jsonify(payload), status_code
+
 FRANCHISE_CACHE = {}
 COLLECTION_CACHE = {}
 CHRONOLOGY_CACHE = {}
