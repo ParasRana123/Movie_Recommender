@@ -6,6 +6,7 @@ import Loader from '../components/Loader';
 import ActorHero from '../components/ActorHero';
 import ActorAboutSection from '../components/ActorAboutSection';
 import ActorPhotoGallery from '../components/ActorPhotoGallery';
+import ActorCareerTimeline from '../components/ActorCareerTimeline';
 import { fetchActorDetails, fetchMovieImages } from '../api/movieApi';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -207,7 +208,7 @@ export default function ActorPage() {
             headingColor={headingColor}
           />
 
-          {/* 3. Photo Gallery (between About the Actor and Known For) */}
+          {/* 3. Photo Gallery (between About the Actor and Career Timeline) */}
           {resolvedActorId && (
             <ActorPhotoGallery
               key={`actor-gallery-${resolvedActorId}`}
@@ -216,7 +217,14 @@ export default function ActorPage() {
             />
           )}
 
-          {/* 4. Known For Filmography */}
+          {/* 4. Career Timeline (between Photo Gallery and Known For) */}
+          <ActorCareerTimeline
+            key={`actor-timeline-${resolvedActorId || actorId}`}
+            movies={movies}
+            actorName={actorData.name}
+          />
+
+          {/* 5. Known For Filmography */}
           {sortedMovies.length > 0 && (
             <section
               className="section-container actor-known-for-section"

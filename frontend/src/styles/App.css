@@ -6651,6 +6651,89 @@ body.dark-mode .all-reviews-error-card p {
     margin-top: 45px;
 }
 
+/* Career Timeline (reuses .franchise-* rail, nodes, arrows & cards) */
+.career-timeline-section {
+    margin-top: 45px;
+}
+
+.career-timeline-subtitle {
+    margin: 6px 0 0 18px;
+    font-size: 13.5px;
+}
+
+.career-year-node {
+    min-width: 52px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.career-year-node.is-latest {
+    background: #e50914;
+    color: #ffffff;
+    border-color: #e50914;
+}
+
+.career-year-node.is-upcoming,
+.career-year-node.is-tba {
+    border-style: dashed;
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.55);
+}
+
+[data-theme="dark"] .career-year-node.is-upcoming,
+[data-theme="dark"] .career-year-node.is-tba,
+body.dark-mode .career-year-node.is-upcoming,
+body.dark-mode .career-year-node.is-tba {
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.55);
+}
+
+.career-node-dot {
+    position: relative;
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--card-bg);
+    border: 2px solid var(--border-color);
+}
+
+.career-node-dot.is-latest {
+    background: #e50914;
+    border-color: #e50914;
+}
+
+.career-coming-soon-badge,
+.career-tba-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.career-coming-soon-badge {
+    background: #d97706;
+    color: #ffffff;
+}
+
+.career-tba-badge {
+    background: rgba(24, 24, 27, 0.85);
+    color: #f4f4f5;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.career-timeline-card.is-latest-released {
+    border-color: rgba(229, 9, 20, 0.55);
+}
+
 /* 3 Compact Hero Stat Boxes */
 .actor-hero-stats {
     display: flex;
