@@ -761,6 +761,177 @@ def actor_images_endpoint(actor_id):
     payload, status_code = fetch_actor_images(actor_id)
     return jsonify(payload), status_code
 
+ACTOR_COSTARS_CACHE = {}
+MOVIE_CAST_CACHE = {}
+DOCUMENTARY_GENRE_ID = 99
+MAX_COSTARS_MOVIES = 30
+MAX_COSTARS_WORKERS = 6
+
+def _is_excluded_costar_movie(movie, today_iso):
+    """True if movie is unreleased, documentary, or a Self/archive credit."""
+    rel_date = str(movie.get("release_date") or "").strip()
+    if len(rel_date) != 10 or rel_date > today_iso:
+        return True
+    genre_ids = movie.get("genre_ids") or []
+    if DOCUMENTARY_GENRE_ID in genre_ids:
+        return True
+    char_lower = str(movie.get("character") or "").strip().lower()
+    if char_lower:
+        import re
+        if re.search(
+            r"^(?:self|himself|herself|themselves)\b|\(\s*(?:self|himself|herself|themselves|archive footage)\s*\)|^as\s+(?:himself|herself|themselves)\b",
+            char_lower,
+        ):
+            return True
+    return False
+
+def _fetch_movie_cast_list(movie_id):
+    """Fetch cast list for a single movie from TMDB with 1-hr bounded caching."""
+    import time
+    now = time.time()
+    cached = MOVIE_CAST_CACHE.get(movie_id)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"]
+    try:
+        r = http_session.get(
+            f"{TMDB_BASE_URL}/movie/{movie_id}/credits?api_key={TMDB_API_KEY}",
+            timeout=4,
+        )
+        if r.status_code != 200:
+            return []
+        cast = (r.json() or {}).get("cast") or []
+        slim = [
+            {
+                "id": p.get("id"),
+                "name": p.get("name") or "",
+                "profile_path": p.get("profile_path"),
+                "popularity": float(p.get("popularity") or 0),
+            }
+            for p in cast
+            if p.get("id") and p.get("name")
+        ]
+        if len(MOVIE_CAST_CACHE) > 500:
+            oldest_key = min(MOVIE_CAST_CACHE, key=lambda k: MOVIE_CAST_CACHE[k]["timestamp"])
+            MOVIE_CAST_CACHE.pop(oldest_key, None)
+        MOVIE_CAST_CACHE[movie_id] = {"timestamp": now, "data": slim}
+        return slim
+    except Exception:
+        return []
+
+def fetch_actor_frequent_costars(actor_id):
+    """Aggregate top 10 co-stars (2+ shared movies) from actor's released acting credits."""
+    import time
+    from datetime import date
+    from concurrent.futures import ThreadPoolExecutor
+
+    now = time.time()
+    cache_key = int(actor_id)
+    cached = ACTOR_COSTARS_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"], 200
+
+    try:
+        r = http_session.get(
+            f"{TMDB_BASE_URL}/person/{cache_key}/movie_credits?api_key={TMDB_API_KEY}&language=en-US",
+            timeout=6,
+        )
+        if r.status_code == 404:
+            return {"error": f"Credits not found for actor ID {cache_key}"}, 404
+        if r.status_code != 200:
+            return {"error": "Failed to fetch actor credits from TMDB"}, 502
+
+        raw_cast = (r.json() or {}).get("cast") or []
+        today_iso = date.today().isoformat()
+
+        seen_movie_ids = set()
+        seen_movie_titles = set()
+        eligible = []
+        for m in raw_cast:
+            m_id = m.get("id")
+            m_title = str(m.get("title") or m.get("original_title") or "").strip()
+            if not m_id or not m_title:
+                continue
+            if _is_excluded_costar_movie(m, today_iso):
+                continue
+            if m_id in seen_movie_ids or m_title.lower() in seen_movie_titles:
+                continue
+            seen_movie_ids.add(m_id)
+            seen_movie_titles.add(m_title.lower())
+            eligible.append(m)
+
+        eligible.sort(
+            key=lambda x: (int(x.get("vote_count") or 0), float(x.get("popularity") or 0)),
+            reverse=True,
+        )
+
+        is_capped = len(eligible) > MAX_COSTARS_MOVIES
+        selected = eligible[:MAX_COSTARS_MOVIES]
+        movie_ids = [int(m["id"]) for m in selected]
+
+        costar_counts = {}
+        costar_info = {}
+
+        if movie_ids:
+            with ThreadPoolExecutor(max_workers=MAX_COSTARS_WORKERS) as executor:
+                for cast_list in executor.map(_fetch_movie_cast_list, movie_ids):
+                    seen_people_in_movie = set()
+                    for person in cast_list:
+                        pid = int(person["id"])
+                        if pid == cache_key or pid in seen_people_in_movie:
+                            continue
+                        seen_people_in_movie.add(pid)
+                        costar_counts[pid] = costar_counts.get(pid, 0) + 1
+                        if pid not in costar_info:
+                            profile_path = person.get("profile_path")
+                            costar_info[pid] = {
+                                "id": pid,
+                                "name": person["name"],
+                                "profile": (
+                                    f"https://image.tmdb.org/t/p/w300{profile_path}"
+                                    if profile_path
+                                    else ""
+                                ),
+                                "popularity": float(person.get("popularity") or 0),
+                            }
+
+        qualifying = [
+            {
+                "id": info["id"],
+                "name": info["name"],
+                "profile": info["profile"],
+                "count": costar_counts[pid],
+                "_pop": info["popularity"],
+            }
+            for pid, info in costar_info.items()
+            if costar_counts.get(pid, 0) >= 2
+        ]
+        qualifying.sort(key=lambda x: (-x["count"], -x["_pop"], x["name"].lower()))
+        top_costars = [
+            {"id": c["id"], "name": c["name"], "profile": c["profile"], "count": c["count"]}
+            for c in qualifying[:10]
+        ]
+
+        payload = {
+            "actor_id": cache_key,
+            "costars": top_costars,
+            "analyzed_movies": len(movie_ids),
+            "total_eligible_movies": len(eligible),
+            "is_capped": is_capped,
+        }
+        if len(ACTOR_COSTARS_CACHE) > 200:
+            oldest_key = min(ACTOR_COSTARS_CACHE, key=lambda k: ACTOR_COSTARS_CACHE[k]["timestamp"])
+            ACTOR_COSTARS_CACHE.pop(oldest_key, None)
+        ACTOR_COSTARS_CACHE[cache_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error computing frequent costars for {cache_key}: {e}")
+        return {"error": "Unable to retrieve frequent co-stars right now"}, 502
+
+@app.route('/api/actor/<int:actor_id>/frequent-costars')
+def actor_frequent_costars_endpoint(actor_id):
+    payload, status_code = fetch_actor_frequent_costars(actor_id)
+    return jsonify(payload), status_code
+
 FRANCHISE_CACHE = {}
 COLLECTION_CACHE = {}
 CHRONOLOGY_CACHE = {}
