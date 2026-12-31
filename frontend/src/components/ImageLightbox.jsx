@@ -5,6 +5,7 @@ const TYPE_LABELS = {
   backdrop: 'Backdrop',
   poster: 'Poster',
   logo: 'Logo',
+  photo: 'Photo',
 };
 
 const SWIPE_THRESHOLD_PX = 50;
