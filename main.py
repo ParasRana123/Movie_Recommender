@@ -107,15 +107,68 @@ def get_suggestions():
     return SUGGESTIONS_CACHE
 
 app = Flask(__name__)
-# Enable CORS for all routes and all origins
-CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)
+# Enable CORS cleanly (never pair wildcard '*' with supports_credentials=True)
+ALLOWED_ORIGINS = {
+    'https://movierecommender-navy.vercel.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+}
+
+def _resolve_cors_origin(origin):
+    if not origin:
+        return '*'
+    clean = origin.strip().rstrip('/')
+    if clean in ALLOWED_ORIGINS:
+        return clean
+    if clean.startswith('https://') and clean.endswith('.vercel.app'):
+        return clean
+    return '*'
+
+def _apply_cors_headers(response):
+    origin = request.headers.get('Origin', '')
+    allow_origin = _resolve_cors_origin(origin)
+    response.headers['Access-Control-Allow-Origin'] = allow_origin
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+    req_headers = request.headers.get('Access-Control-Request-Headers')
+    response.headers['Access-Control-Allow-Headers'] = (
+        req_headers or 'Content-Type, Authorization, X-Requested-With, Accept'
+    )
+    response.headers['Access-Control-Max-Age'] = '86400'
+    if allow_origin != '*':
+        existing_vary = response.headers.get('Vary', '')
+        if 'origin' not in existing_vary.lower():
+            response.headers['Vary'] = f"{existing_vary}, Origin".strip(', ')
+    return response
+
+CORS(
+    app,
+    resources={r"/*": {"origins": "*"}},
+    supports_credentials=False,
+)
+
+@app.before_request
+def handle_preflight():
+    if request.method == 'OPTIONS':
+        return _apply_cors_headers(app.make_response(('', 204)))
+    return None
 
 @app.after_request
 def add_cors_headers(response):
-    response.headers['Access-Control-Allow-Origin'] = '*'
-    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
-    response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With, Accept'
-    return response
+    return _apply_cors_headers(response)
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(err):
+    from werkzeug.exceptions import HTTPException
+    if isinstance(err, HTTPException):
+        resp = jsonify({"error": err.description})
+        resp.status_code = err.code or 500
+        return _apply_cors_headers(resp)
+    logging.error(f"Unhandled server error: {err}", exc_info=True)
+    resp = jsonify({"error": "Internal server error"})
+    resp.status_code = 500
+    return _apply_cors_headers(resp)
 
 @app.context_processor
 def inject_suggestions():
