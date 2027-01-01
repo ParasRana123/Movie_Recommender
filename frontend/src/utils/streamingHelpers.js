@@ -82,27 +82,14 @@ function normalizeProviderKey(rawName) {
 /**
  * Normalizes and deduplicates streaming service variants (e.g.
  * "Amazon Prime Video" and "Amazon Prime Video with Ads" -> "Amazon Prime Video").
- * Prefers the cleanest/shortest base name.
+ * Prefers the cleanest/shortest base name and uses only the provided TMDB watch link
+ * (never invents platform search URLs).
  */
-export function normalizeStreamingProviders(rawList = [], movieTitle = '') {
+export function normalizeStreamingProviders(rawList = [], countryWatchLink = '') {
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
 
-  const getRedirectUrl = (provName, fallbackLink) => {
-    const p = (provName || '').toLowerCase().trim();
-    const encoded = encodeURIComponent((movieTitle || '').trim());
-    if (p.includes('netflix')) return `https://www.netflix.com/search?q=${encoded}`;
-    if (p.includes('prime') || p.includes('amazon')) return `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${encoded}`;
-    if (p.includes('disney') || p.includes('hotstar')) return `https://www.hotstar.com/in/search?q=${encoded}`;
-    if (p.includes('apple') || p.includes('itunes')) return `https://tv.apple.com/search?term=${encoded}`;
-    if (p.includes('hulu')) return `https://www.hulu.com/search?q=${encoded}`;
-    if (p.includes('max') || p.includes('hbo')) return `https://www.max.com/search?q=${encoded}`;
-    if (p.includes('jio')) return `https://www.jiocinema.com/search/${encoded}`;
-    if (p.includes('zee')) return `https://www.zee5.com/search?q=${encoded}`;
-    if (p.includes('sony')) return `https://www.sonyliv.com/search?query=${encoded}`;
-    return fallbackLink || `https://www.google.com/search?q=watch+${encoded}+on+${encodeURIComponent(provName || '')}`;
-  };
-
   const merged = new Map();
+  const sharedLink = String(countryWatchLink || '').trim();
 
   for (let i = 0; i < rawList.length; i += 1) {
     const rawProv = rawList[i];
@@ -112,7 +99,7 @@ export function normalizeStreamingProviders(rawList = [], movieTitle = '') {
     const logoUrl = String(
       Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || '')
     ).trim();
-    const watchUrl = String(
+    const entryLink = String(
       Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '')
     ).trim();
 
@@ -121,21 +108,79 @@ export function normalizeStreamingProviders(rawList = [], movieTitle = '') {
     const baseKey = normalizeProviderKey(provName);
     if (!baseKey) continue;
 
+    const resolvedUrl = sharedLink || entryLink || '';
     const entry = {
       key: baseKey,
       name: provName,
       logo: logoUrl,
-      url: getRedirectUrl(provName, watchUrl)
+      url: resolvedUrl
     };
 
     const existing = merged.get(baseKey);
     if (!existing) {
       merged.set(baseKey, entry);
-    } else if (provName.length < existing.name.length) {
-      // Keep the cleaner base variant name (e.g., "Amazon Prime Video" over "... with Ads")
-      merged.set(baseKey, entry);
+    } else {
+      const preferredName = provName.length < existing.name.length ? provName : existing.name;
+      const preferredLogo = provName.length < existing.name.length ? logoUrl : existing.logo;
+      const preferredUrl = existing.url || resolvedUrl;
+      merged.set(baseKey, {
+        key: baseKey,
+        name: preferredName,
+        logo: preferredLogo,
+        url: preferredUrl
+      });
     }
   }
 
   return Array.from(merged.values());
+}
+
+/**
+ * Builds Stream / Rent / Buy tabs strictly for India using TMDB watch_providers_in.
+ * Only tabs with at least one provider are returned.
+ * Falls back to legacy streaming_availability only if watch_providers_in is absent.
+ */
+export function buildIndiaWatchTabs(watchProvidersIn, legacyFallback = []) {
+  if (watchProvidersIn && typeof watchProvidersIn === 'object') {
+    const countryLink = String(watchProvidersIn.link || '').trim();
+    const definitions = [
+      { id: 'stream', label: 'Stream', badgeLabel: 'Subscription', raw: watchProvidersIn.flatrate },
+      { id: 'rent', label: 'Rent', badgeLabel: 'Rent', raw: watchProvidersIn.rent },
+      { id: 'buy', label: 'Buy', badgeLabel: 'Buy', raw: watchProvidersIn.buy }
+    ];
+
+    return definitions
+      .map((def) => ({
+        id: def.id,
+        label: def.label,
+        badgeLabel: def.badgeLabel,
+        providers: normalizeStreamingProviders(def.raw, countryLink)
+      }))
+      .filter((tab) => tab.providers.length > 0);
+  }
+
+  // Compatibility fallback only when an older backend response omits watch_providers_in
+  const fallbackProviders = normalizeStreamingProviders(legacyFallback, '');
+  if (fallbackProviders.length === 0) return [];
+  return [
+    {
+      id: 'stream',
+      label: 'Stream',
+      badgeLabel: 'Subscription',
+      providers: fallbackProviders
+    }
+  ];
+}
+
+/**
+ * Extracts visible Key Crew rows (Writer, Music, Cinematography), omitting missing roles.
+ */
+export function formatKeyCrew(keyCrew) {
+  if (!keyCrew || typeof keyCrew !== 'object') return [];
+  const candidates = [
+    { role: 'Writer', name: String(keyCrew.writer || '').trim() },
+    { role: 'Music', name: String(keyCrew.music || '').trim() },
+    { role: 'Cinematography', name: String(keyCrew.cinematography || '').trim() }
+  ];
+  return candidates.filter((item) => Boolean(item.name));
 }
