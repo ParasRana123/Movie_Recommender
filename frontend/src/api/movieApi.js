@@ -329,8 +329,87 @@ const ACTOR_IMAGES_CACHE = new Map();
 const ACTOR_IMAGES_INFLIGHT = new Map();
 const ACTOR_COSTARS_CACHE = new Map();
 const ACTOR_COSTARS_INFLIGHT = new Map();
+const ACTOR_SEARCH_CACHE = new Map();
+const ACTOR_CONNECTION_CACHE = new Map();
 const ACTOR_EXTRA_TTL_MS = 30 * 60 * 1000;
 const ACTOR_COSTARS_TTL_MS = 60 * 60 * 1000;
+const ACTOR_SEARCH_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Search TMDB people for actor connection suggestions (excludes current actor).
+ * Supports AbortSignal so rapid typing cancels stale requests.
+ */
+export async function searchActors(query, { excludeId = null, signal } = {}) {
+  const cleanQuery = String(query || '').trim();
+  if (cleanQuery.length < 2) return [];
+
+  const excludeKey = excludeId ? String(excludeId).trim() : '';
+  const cacheKey = `${cleanQuery.toLowerCase()}::${excludeKey}`;
+  const cached = ACTOR_SEARCH_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < ACTOR_SEARCH_TTL_MS) {
+    return cached.data;
+  }
+
+  const params = new URLSearchParams({ q: cleanQuery });
+  if (excludeKey) params.set('exclude', excludeKey);
+
+  const res = await fetch(`${API_BASE}/actors/search?${params.toString()}`, { signal });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.error || 'Failed to search actors');
+  }
+  const data = await res.json();
+  const results = Array.isArray(data.results) ? data.results : [];
+  ACTOR_SEARCH_CACHE.set(cacheKey, { timestamp: Date.now(), data: results });
+  return results;
+}
+
+/**
+ * Find direct or 1-hop indirect movie connection between two actors.
+ * Uses symmetric TTL caching and supports AbortSignal cancellation.
+ */
+export async function fetchActorConnection(actorId, targetId, { signal, forceRefresh = false } = {}) {
+  const aKey = actorId ? String(actorId).trim() : '';
+  const bKey = targetId ? String(targetId).trim() : '';
+  if (!/^\d+$/.test(aKey) || !/^\d+$/.test(bKey)) {
+    throw new Error('Valid numeric actor IDs are required');
+  }
+
+  const aNum = Number(aKey);
+  const bNum = Number(bKey);
+  const pairKey = aNum < bNum ? `${aNum}:${bNum}` : `${bNum}:${aNum}`;
+
+  if (!forceRefresh) {
+    const cached = ACTOR_CONNECTION_CACHE.get(pairKey);
+    if (cached && Date.now() - cached.timestamp < ACTOR_EXTRA_TTL_MS) {
+      const data = cached.data;
+      if (Number(data?.actor_a?.id) === aNum) return data;
+      // Flip symmetrically when cached in opposite order
+      const flipped = {
+        ...data,
+        actor_a: data.actor_b,
+        actor_b: data.actor_a
+      };
+      if (data.type === 'indirect') {
+        flipped.movie_1 = data.movie_2;
+        flipped.movie_2 = data.movie_1;
+      }
+      return flipped;
+    }
+  }
+
+  const res = await fetch(
+    `${API_BASE}/actor/${encodeURIComponent(aKey)}/connection/${encodeURIComponent(bKey)}`,
+    { signal }
+  );
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.error || 'Could not check actor connection');
+  }
+  const data = await res.json();
+  ACTOR_CONNECTION_CACHE.set(pairKey, { timestamp: Date.now(), data });
+  return data;
+}
 
 /**
  * Fetch profile photos (max 20) for an actor from backend TMDB proxy.
