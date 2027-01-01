@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { getInitials } from '../utils/actorHelpers';
 
 /**
- * Non-clickable compact Key Crew row: 36px circular TMDB photo (or initials fallback),
- * lead name with optional "+N" indicator, and role label below.
- * Kept non-clickable because the existing /actor/:id route only loads cast (acting) credits.
+ * Non-clickable compact Key Crew column item: 40px circular TMDB photo
+ * (or initials fallback), lead name (max 2 lines) with optional "+N",
+ * and small role label below.
+ * Kept non-clickable because the existing /actor/:id route only loads cast credits.
  */
 export default function KeyCrewRow({ role, name, profileUrl = '', extraCount = 0, titleText = '' }) {
   const [failedUrl, setFailedUrl] = useState('');
@@ -19,7 +20,6 @@ export default function KeyCrewRow({ role, name, profileUrl = '', extraCount = 0
             src={profileUrl}
             alt=""
             className="ts-crew-avatar-img"
-            loading="lazy"
             decoding="async"
             onError={() => setFailedUrl(profileUrl)}
           />
@@ -29,12 +29,12 @@ export default function KeyCrewRow({ role, name, profileUrl = '', extraCount = 0
       </div>
 
       <div className="ts-crew-meta">
-        <div className="ts-crew-name-line">
-          <span className="ts-crew-name">{name}</span>
+        <span className="ts-crew-name">
+          {name}
           {extraCount > 0 && (
-            <span className="ts-crew-extra">+{extraCount}</span>
+            <span className="ts-crew-extra"> +{extraCount}</span>
           )}
-        </div>
+        </span>
         <span className="director-subsection-label ts-crew-role">{role}</span>
       </div>
     </div>
