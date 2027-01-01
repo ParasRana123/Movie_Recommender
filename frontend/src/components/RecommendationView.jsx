@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Calendar, Clock, Star, Bookmark, Check, Video, Clapperboard } from 'lucide-react';
+import { Calendar, Clock, Star, Bookmark, Check } from 'lucide-react';
 import { useWatchlist } from '../context/WatchlistContext';
 import { useTheme } from '../context/ThemeContext';
 import MovieImageGallery from './MovieImageGallery';
@@ -10,6 +10,7 @@ import DirectorSection from './DirectorSection';
 import ReviewsSection from './ReviewsSection';
 import BehindTheStory from './BehindTheStory';
 import HoverPreviewCard from './HoverPreviewCard';
+import TrailersStreamingSection from './TrailersStreamingSection';
 
 export default function RecommendationView({ movieData, onSelectRecommendedMovie }) {
   const [selectedCastModal, setSelectedCastModal] = useState(null);
@@ -134,22 +135,6 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
 
   const headingColor = isDark ? '#ffffff' : '#333333';
   const subtitleColor = isDark ? '#aaaaaa' : '#777777';
-
-  // Helper for direct streaming URL
-  const getStreamingRedirectUrl = (provName, movieTitle, fallbackLink) => {
-    const p = (provName || '').toLowerCase().trim();
-    const encoded = encodeURIComponent((movieTitle || '').trim());
-    if (p.includes('netflix')) return `https://www.netflix.com/search?q=${encoded}`;
-    if (p.includes('prime') || p.includes('amazon')) return `https://www.primevideo.com/search/ref=atv_nb_sr?phrase=${encoded}`;
-    if (p.includes('disney') || p.includes('hotstar')) return `https://www.hotstar.com/in/search?q=${encoded}`;
-    if (p.includes('apple') || p.includes('itunes')) return `https://tv.apple.com/search?term=${encoded}`;
-    if (p.includes('hulu')) return `https://www.hulu.com/search?q=${encoded}`;
-    if (p.includes('max') || p.includes('hbo')) return `https://www.max.com/search?q=${encoded}`;
-    if (p.includes('jio')) return `https://www.jiocinema.com/search/${encoded}`;
-    if (p.includes('zee')) return `https://www.zee5.com/search?q=${encoded}`;
-    if (p.includes('sony')) return `https://www.sonyliv.com/search?query=${encoded}`;
-    return fallbackLink || `https://www.google.com/search?q=watch+${encoded}+on+${encodeURIComponent(provName || '')}`;
-  };
 
   const normalizedGenres = Array.isArray(genres)
     ? genres.map((g) => (typeof g === 'string' ? g.trim() : g?.name)).filter(Boolean)
@@ -282,107 +267,19 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
       </section>
 
       {/* 2. Trailers & Streaming Platforms Section */}
-      <section className="section-container streaming-section-outer">
-        <div className="section-header-left" style={{ textAlign: 'left', marginBottom: '18px' }}>
-          <h3 style={{ color: headingColor, fontWeight: 'bold', fontSize: '26px', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#e50914', fontSize: '28px', fontWeight: 'bold' }}>|</span> Trailers &amp; Streaming
-          </h3>
-        </div>
-
-        <div id="streaming-platforms" className="streaming-platforms-section">
-          <div id="video-section">
-            {teaser && teaser !== 'None' && teaser.includes('embed/') && !teaser.endsWith('embed/') && (
-              <div className="teaser movie-video-wrapper">
-                <h4 className="video-label" style={{ color: headingColor }}>
-                  <Video size={17} strokeWidth={2} className="video-label-icon" aria-hidden="true" />
-                  <span>Watch the Teaser</span>
-                </h4>
-                <iframe
-                  className="movie-video-iframe"
-                  src={teaser}
-                  title={`${title} Teaser`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  loading="lazy"
-                />
-              </div>
-            )}
-            {trailer && trailer !== 'None' && trailer.includes('embed/') && !trailer.endsWith('embed/') && (
-              <div className="trailer movie-video-wrapper">
-                <h4 className="video-label" style={{ color: headingColor }}>
-                  <Clapperboard size={17} strokeWidth={2} className="video-label-icon" aria-hidden="true" />
-                  <span>Watch the Trailer</span>
-                </h4>
-                <iframe
-                  className="movie-video-iframe"
-                  src={trailer}
-                  title={`${title} Trailer`}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                  allowFullScreen
-                  loading="lazy"
-                />
-              </div>
-            )}
-          </div>
-
-          <aside className="director-card streaming-info-card">
-            <div className="streaming-info-group">
-              <span className="director-subsection-label">Streaming On</span>
-              <div className="streaming_platform">
-                {streaming_availability && streaming_availability.length > 0 ? (
-                  streaming_availability.map((rawProv, i) => {
-                    const provName = Array.isArray(rawProv) ? rawProv[0] : (rawProv?.provider_name || 'Watch Online');
-                    const logoUrl = Array.isArray(rawProv) ? rawProv[1] : (rawProv?.logo_path || 'https://via.placeholder.com/60?text=Stream');
-                    const watchUrl = Array.isArray(rawProv) ? rawProv[2] : (rawProv?.watch_url || '');
-                    const targetUrl = getStreamingRedirectUrl(provName, title, watchUrl);
-
-                    return (
-                      <a
-                        key={i}
-                        href={targetUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="provider"
-                        title={`Watch "${title}" on ${provName}`}
-                      >
-                        <img src={logoUrl} alt={provName} className="provider-logo" />
-                        <p>{provName}</p>
-                      </a>
-                    );
-                  })
-                ) : (
-                  <p style={{ color: subtitleColor, fontSize: '13.5px', margin: 0 }}>Check local streaming platforms</p>
-                )}
-              </div>
-            </div>
-
-            {((budget && budget !== 'N/A') || (revenue && revenue !== 'N/A') || original_language) && (
-              <div className="streaming-meta-list">
-                {budget && budget !== 'N/A' && (
-                  <div className="streaming-meta-row">
-                    <span className="director-subsection-label">Budget</span>
-                    <span className="streaming-meta-value">$&nbsp;{budget}</span>
-                  </div>
-                )}
-
-                {revenue && revenue !== 'N/A' && (
-                  <div className="streaming-meta-row">
-                    <span className="director-subsection-label">Revenue</span>
-                    <span className="streaming-meta-value">$&nbsp;{revenue}</span>
-                  </div>
-                )}
-
-                {original_language && (
-                  <div className="streaming-meta-row">
-                    <span className="director-subsection-label">Original Language</span>
-                    <span className="streaming-meta-value">{original_language}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </aside>
-        </div>
-      </section>
+      <TrailersStreamingSection
+        key={`ts-${movie_id || title}`}
+        movieTitle={title}
+        trailer={trailer}
+        teaser={teaser}
+        backdrop={backdrop || poster}
+        streamingAvailability={streaming_availability}
+        budget={budget}
+        revenue={revenue}
+        originalLanguage={original_language}
+        headingColor={headingColor}
+        subtitleColor={subtitleColor}
+      />
 
       {/* 2b. Behind the Story (between Trailers & Streaming and About the Director) */}
       {movie_id && (
