@@ -998,6 +998,323 @@ def actor_frequent_costars_endpoint(actor_id):
     payload, status_code = fetch_actor_frequent_costars(actor_id)
     return jsonify(payload), status_code
 
+ACTOR_SEARCH_CACHE = {}
+ACTOR_BRIEF_CACHE = {}
+ACTOR_ELIGIBLE_MOVIES_CACHE = {}
+ACTOR_CONNECTION_CACHE = {}
+
+def _format_connection_movie(movie):
+    poster_path = movie.get("poster_path")
+    rel_date = str(movie.get("release_date") or "").strip()
+    vote_avg = movie.get("vote_average")
+    rating_str = f"{round(float(vote_avg), 1)}" if vote_avg else ""
+    return {
+        "id": int(movie["id"]),
+        "title": str(movie.get("title") or movie.get("original_title") or "").strip(),
+        "poster": f"https://image.tmdb.org/t/p/w342{poster_path}" if poster_path else "",
+        "release_year": rel_date.split("-")[0] if len(rel_date) >= 4 else "",
+        "rating": rating_str,
+        "_score": (int(movie.get("vote_count") or 0), float(movie.get("popularity") or 0)),
+    }
+
+def _strip_movie_score(movie):
+    return {k: v for k, v in movie.items() if k != "_score"}
+
+def _fetch_actor_brief(actor_id):
+    """Fetch slim { id, name, profile } for an actor with 1-hr bounded caching."""
+    import time
+    now = time.time()
+    cache_key = int(actor_id)
+    cached = ACTOR_BRIEF_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"]
+    try:
+        r = http_session.get(
+            f"{TMDB_BASE_URL}/person/{cache_key}?api_key={TMDB_API_KEY}&language=en-US",
+            timeout=5,
+        )
+        if r.status_code != 200:
+            return None
+        d = r.json() or {}
+        profile_path = d.get("profile_path")
+        brief = {
+            "id": cache_key,
+            "name": str(d.get("name") or "Unknown").strip(),
+            "profile": f"https://image.tmdb.org/t/p/w300{profile_path}" if profile_path else "",
+        }
+        if len(ACTOR_BRIEF_CACHE) > 300:
+            oldest_key = min(ACTOR_BRIEF_CACHE, key=lambda k: ACTOR_BRIEF_CACHE[k]["timestamp"])
+            ACTOR_BRIEF_CACHE.pop(oldest_key, None)
+        ACTOR_BRIEF_CACHE[cache_key] = {"timestamp": now, "data": brief}
+        return brief
+    except Exception:
+        return None
+
+def _fetch_actor_eligible_movies(actor_id):
+    """Return actor's top 30 released, non-documentary, non-Self movies (1-hr cache)."""
+    import time
+    from datetime import date
+    now = time.time()
+    cache_key = int(actor_id)
+    cached = ACTOR_ELIGIBLE_MOVIES_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 3600):
+        return cached["data"]
+
+    r = http_session.get(
+        f"{TMDB_BASE_URL}/person/{cache_key}/movie_credits?api_key={TMDB_API_KEY}&language=en-US",
+        timeout=6,
+    )
+    if r.status_code != 200:
+        return None
+
+    raw_cast = (r.json() or {}).get("cast") or []
+    today_iso = date.today().isoformat()
+    seen_ids = set()
+    seen_titles = set()
+    eligible = []
+    for m in raw_cast:
+        m_id = m.get("id")
+        m_title = str(m.get("title") or m.get("original_title") or "").strip()
+        if not m_id or not m_title:
+            continue
+        if _is_excluded_costar_movie(m, today_iso):
+            continue
+        if m_id in seen_ids or m_title.lower() in seen_titles:
+            continue
+        seen_ids.add(m_id)
+        seen_titles.add(m_title.lower())
+        eligible.append(m)
+
+    eligible.sort(
+        key=lambda x: (int(x.get("vote_count") or 0), float(x.get("popularity") or 0)),
+        reverse=True,
+    )
+    selected = [_format_connection_movie(m) for m in eligible[:MAX_COSTARS_MOVIES]]
+    if len(ACTOR_ELIGIBLE_MOVIES_CACHE) > 250:
+        oldest_key = min(ACTOR_ELIGIBLE_MOVIES_CACHE, key=lambda k: ACTOR_ELIGIBLE_MOVIES_CACHE[k]["timestamp"])
+        ACTOR_ELIGIBLE_MOVIES_CACHE.pop(oldest_key, None)
+    ACTOR_ELIGIBLE_MOVIES_CACHE[cache_key] = {"timestamp": now, "data": selected}
+    return selected
+
+def search_actors_tmdb(query, exclude_id=None):
+    """Search TMDB people for actor connection suggestions (max 8, cached 10 min)."""
+    import time
+    clean_q = str(query or "").strip()
+    if len(clean_q) < 2:
+        return {"results": []}, 200
+
+    now = time.time()
+    cache_key = (clean_q.lower(), str(exclude_id or ""))
+    cached = ACTOR_SEARCH_CACHE.get(cache_key)
+    if cached and (now - cached["timestamp"] < 600):
+        return cached["data"], 200
+
+    try:
+        r = http_session.get(
+            f"{TMDB_BASE_URL}/search/person?api_key={TMDB_API_KEY}&query={requests.utils.quote(clean_q)}&include_adult=false",
+            timeout=5,
+        )
+        if r.status_code != 200:
+            return {"error": "Failed to search actors on TMDB"}, 502
+
+        exclude_int = int(exclude_id) if exclude_id and str(exclude_id).isdigit() else None
+        raw_results = (r.json() or {}).get("results") or []
+        results = []
+        for p in raw_results:
+            pid = p.get("id")
+            name = str(p.get("name") or "").strip()
+            if not pid or not name:
+                continue
+            if exclude_int is not None and int(pid) == exclude_int:
+                continue
+            profile_path = p.get("profile_path")
+            known_for_titles = [
+                str(kf.get("title") or kf.get("name") or "").strip()
+                for kf in (p.get("known_for") or [])[:2]
+                if kf.get("title") or kf.get("name")
+            ]
+            results.append({
+                "id": int(pid),
+                "name": name,
+                "profile": f"https://image.tmdb.org/t/p/w185{profile_path}" if profile_path else "",
+                "department": str(p.get("known_for_department") or ""),
+                "known_for": ", ".join(known_for_titles),
+                "_sort": (
+                    1 if str(p.get("known_for_department") or "").lower() == "acting" else 0,
+                    float(p.get("popularity") or 0),
+                ),
+            })
+
+        results.sort(key=lambda x: x["_sort"], reverse=True)
+        payload = {
+            "results": [
+                {k: v for k, v in item.items() if k != "_sort"}
+                for item in results[:8]
+            ]
+        }
+        if len(ACTOR_SEARCH_CACHE) > 250:
+            oldest_key = min(ACTOR_SEARCH_CACHE, key=lambda k: ACTOR_SEARCH_CACHE[k]["timestamp"])
+            ACTOR_SEARCH_CACHE.pop(oldest_key, None)
+        ACTOR_SEARCH_CACHE[cache_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error searching actors for '{clean_q}': {e}")
+        return {"error": "Unable to search actors right now"}, 502
+
+def find_actor_connection(actor_id, target_id):
+    """Find a direct or 1-hop indirect movie connection between two actors."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    a_id = int(actor_id)
+    b_id = int(target_id)
+    if a_id == b_id:
+        return {"error": "Please pick a different actor"}, 400
+
+    now = time.time()
+    pair_key = (min(a_id, b_id), max(a_id, b_id))
+    cached = ACTOR_CONNECTION_CACHE.get(pair_key)
+    if cached and (now - cached["timestamp"] < 3600):
+        data = cached["data"]
+        if data["actor_a"]["id"] == a_id:
+            return data, 200
+        # Symmetrically flip cached result when actors are queried in reverse order
+        flipped = dict(data)
+        flipped["actor_a"] = data["actor_b"]
+        flipped["actor_b"] = data["actor_a"]
+        if data.get("type") == "indirect":
+            flipped["movie_1"] = data["movie_2"]
+            flipped["movie_2"] = data["movie_1"]
+        return flipped, 200
+
+    try:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            f_brief_a = executor.submit(_fetch_actor_brief, a_id)
+            f_brief_b = executor.submit(_fetch_actor_brief, b_id)
+            f_movies_a = executor.submit(_fetch_actor_eligible_movies, a_id)
+            f_movies_b = executor.submit(_fetch_actor_eligible_movies, b_id)
+            brief_a = f_brief_a.result()
+            brief_b = f_brief_b.result()
+            movies_a = f_movies_a.result()
+            movies_b = f_movies_b.result()
+
+        if not brief_a or not brief_b:
+            return {"error": "Actor details could not be loaded"}, 404
+        if movies_a is None or movies_b is None:
+            return {"error": "Failed to fetch actor credits from TMDB"}, 502
+
+        movies_a_map = {m["id"]: m for m in movies_a}
+        movies_b_map = {m["id"]: m for m in movies_b}
+
+        # 1. Direct shared movies within each actor's top 30 released acting credits
+        shared_ids = set(movies_a_map.keys()) & set(movies_b_map.keys())
+        if shared_ids:
+            shared = sorted(
+                (movies_a_map[mid] for mid in shared_ids),
+                key=lambda m: m["_score"],
+                reverse=True,
+            )
+            payload = {
+                "type": "direct",
+                "actor_a": brief_a,
+                "actor_b": brief_b,
+                "shared_count": len(shared),
+                "shared_movies": [_strip_movie_score(m) for m in shared],
+            }
+        else:
+            # 2. Indirect: top 10 billed cast per movie (max 6 parallel calls)
+            all_ids = list({m["id"] for m in movies_a} | {m["id"] for m in movies_b})
+            cast_by_movie = {}
+            if all_ids:
+                with ThreadPoolExecutor(max_workers=MAX_COSTARS_WORKERS) as executor:
+                    for mid, cast_list in zip(all_ids, executor.map(_fetch_movie_cast_list, all_ids)):
+                        cast_by_movie[mid] = cast_list[:10]
+
+            # Build neighbor maps (person_id -> best { info, movie })
+            def build_neighbors(actor_movies, self_id):
+                neighbors = {}
+                for movie in actor_movies:
+                    mid = movie["id"]
+                    for person in cast_by_movie.get(mid, []):
+                        pid = int(person["id"])
+                        if pid == self_id:
+                            continue
+                        prev = neighbors.get(pid)
+                        if prev is None or movie["_score"] > prev["movie"]["_score"]:
+                            neighbors[pid] = {"person": person, "movie": movie}
+                return neighbors
+
+            neighbors_a = build_neighbors(movies_a, a_id)
+            neighbors_b = build_neighbors(movies_b, b_id)
+
+            # Edge case: direct cameo in top 10 cast of one actor's top 30 even if outside the other's top 30
+            if b_id in neighbors_a or a_id in neighbors_b:
+                direct_movies = []
+                if b_id in neighbors_a:
+                    direct_movies.append(neighbors_a[b_id]["movie"])
+                if a_id in neighbors_b and all(m["id"] != neighbors_b[a_id]["movie"]["id"] for m in direct_movies):
+                    direct_movies.append(neighbors_b[a_id]["movie"])
+                payload = {
+                    "type": "direct",
+                    "actor_a": brief_a,
+                    "actor_b": brief_b,
+                    "shared_count": len(direct_movies),
+                    "shared_movies": [_strip_movie_score(m) for m in direct_movies],
+                }
+            else:
+                common_ids = set(neighbors_a.keys()) & set(neighbors_b.keys())
+                if common_ids:
+                    best_pid = max(
+                        common_ids,
+                        key=lambda pid: (
+                            1 if neighbors_a[pid]["person"].get("profile_path") else 0,
+                            float(neighbors_a[pid]["person"].get("popularity") or 0),
+                            neighbors_a[pid]["movie"]["_score"],
+                            neighbors_b[pid]["movie"]["_score"],
+                        ),
+                    )
+                    mid_person = neighbors_a[best_pid]["person"]
+                    profile_path = mid_person.get("profile_path")
+                    payload = {
+                        "type": "indirect",
+                        "actor_a": brief_a,
+                        "actor_b": brief_b,
+                        "middle_actor": {
+                            "id": int(best_pid),
+                            "name": str(mid_person.get("name") or "Unknown").strip(),
+                            "profile": f"https://image.tmdb.org/t/p/w300{profile_path}" if profile_path else "",
+                        },
+                        "movie_1": _strip_movie_score(neighbors_a[best_pid]["movie"]),
+                        "movie_2": _strip_movie_score(neighbors_b[best_pid]["movie"]),
+                    }
+                else:
+                    payload = {
+                        "type": "none",
+                        "actor_a": brief_a,
+                        "actor_b": brief_b,
+                    }
+
+        if len(ACTOR_CONNECTION_CACHE) > 200:
+            oldest_key = min(ACTOR_CONNECTION_CACHE, key=lambda k: ACTOR_CONNECTION_CACHE[k]["timestamp"])
+            ACTOR_CONNECTION_CACHE.pop(oldest_key, None)
+        ACTOR_CONNECTION_CACHE[pair_key] = {"timestamp": now, "data": payload}
+        return payload, 200
+    except Exception as e:
+        logging.error(f"Error computing actor connection for {a_id} <-> {b_id}: {e}")
+        return {"error": "Unable to search for a connection right now"}, 502
+
+@app.route('/api/actors/search')
+def actor_search_endpoint():
+    query = request.args.get('q', '')
+    exclude_id = request.args.get('exclude')
+    payload, status_code = search_actors_tmdb(query, exclude_id=exclude_id)
+    return jsonify(payload), status_code
+
+@app.route('/api/actor/<int:actor_id>/connection/<int:target_id>')
+def actor_connection_endpoint(actor_id, target_id):
+    payload, status_code = find_actor_connection(actor_id, target_id)
+    return jsonify(payload), status_code
+
 FRANCHISE_CACHE = {}
 COLLECTION_CACHE = {}
 CHRONOLOGY_CACHE = {}
