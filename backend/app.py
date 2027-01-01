@@ -353,28 +353,42 @@ def fetch_movie_full_data(movie_title_or_id):
         # Key Crew (Writer, Music, Cinematography) from movie credits
         credits_crew = movie_data.get("credits", {}).get("crew", []) or []
 
-        def extract_crew_names(crew_list, job_priority, limit=2):
-            selected = []
-            seen_names = set()
+        def extract_crew_role(crew_list, job_priority):
+            seen_ids = set()
+            matched = []
             for target_job in job_priority:
                 for member in crew_list:
                     job = str(member.get("job") or "").strip()
                     if job != target_job:
                         continue
                     name = str(member.get("name") or "").strip()
-                    norm = name.lower()
-                    if not name or norm in seen_names:
+                    if not name:
                         continue
-                    seen_names.add(norm)
-                    selected.append(name)
-                    if len(selected) >= limit:
-                        return ", ".join(selected)
-            return ", ".join(selected)
+                    dedupe_key = member.get("id") or name.lower()
+                    if dedupe_key in seen_ids:
+                        continue
+                    seen_ids.add(dedupe_key)
+                    matched.append(member)
+            if not matched:
+                return None
+            lead = matched[0]
+            profile_path = str(lead.get("profile_path") or "").strip()
+            return {
+                "id": lead.get("id"),
+                "name": str(lead.get("name") or "").strip(),
+                "profile_path": (
+                    f"https://image.tmdb.org/t/p/w185{profile_path}"
+                    if profile_path
+                    else ""
+                ),
+                "extra_count": max(0, len(matched) - 1),
+                "all_names": [str(m.get("name") or "").strip() for m in matched]
+            }
 
         key_crew = {
-            "writer": extract_crew_names(credits_crew, ("Screenplay", "Writer", "Story")),
-            "music": extract_crew_names(credits_crew, ("Original Music Composer", "Music", "Composer")),
-            "cinematography": extract_crew_names(credits_crew, ("Director of Photography", "Cinematography"))
+            "writer": extract_crew_role(credits_crew, ("Screenplay", "Writer", "Story")),
+            "music": extract_crew_role(credits_crew, ("Original Music Composer", "Music", "Composer")),
+            "cinematography": extract_crew_role(credits_crew, ("Director of Photography", "Cinematography"))
         }
 
         # Director
