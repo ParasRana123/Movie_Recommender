@@ -44,6 +44,8 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
     trailer,
     teaser,
     streaming_availability = [],
+    watch_providers_in = null,
+    key_crew = null,
     director_name,
     director_image,
     director_bio,
@@ -274,6 +276,8 @@ export default function RecommendationView({ movieData, onSelectRecommendedMovie
         teaser={teaser}
         backdrop={backdrop || poster}
         streamingAvailability={streaming_availability}
+        watchProvidersIn={watch_providers_in}
+        keyCrew={key_crew}
         budget={budget}
         revenue={revenue}
         originalLanguage={original_language}

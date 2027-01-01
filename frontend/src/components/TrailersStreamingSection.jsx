@@ -1,15 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronUp, Play } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Play } from 'lucide-react';
 import {
+  buildIndiaWatchTabs,
   buildYouTubeEmbedUrl,
   extractYouTubeId,
+  formatKeyCrew,
   formatLanguageName,
   formatShortCurrency,
-  normalizeStreamingProviders,
   parseCurrencyAmount
 } from '../utils/streamingHelpers';
-
-const MAX_COLLAPSED_LOGOS = 8;
 
 export default function TrailersStreamingSection({
   movieTitle = '',
@@ -17,6 +16,8 @@ export default function TrailersStreamingSection({
   teaser = '',
   backdrop = '',
   streamingAvailability = [],
+  watchProvidersIn = null,
+  keyCrew = null,
   budget = '',
   revenue = '',
   originalLanguage = '',
@@ -37,26 +38,59 @@ export default function TrailersStreamingSection({
   const [selectedTab, setSelectedTab] = useState(defaultTab);
   const [isPlaying, setIsPlaying] = useState(false);
   const [thumbStage, setThumbStage] = useState(0); // 0: maxresdefault, 1: hqdefault, 2: backdrop
-  const [showAllLogos, setShowAllLogos] = useState(false);
 
   const activeVideo =
     videoOptions.find((v) => v.id === selectedTab) || videoOptions[0] || null;
   const hasVideos = Boolean(activeVideo);
   const showToggle = videoOptions.length > 1;
 
-  const providers = useMemo(
-    () => normalizeStreamingProviders(streamingAvailability, movieTitle),
-    [streamingAvailability, movieTitle]
+  // India watch providers grouped by Stream / Rent / Buy (only non-empty tabs)
+  const watchTabs = useMemo(
+    () => buildIndiaWatchTabs(watchProvidersIn, streamingAvailability),
+    [watchProvidersIn, streamingAvailability]
   );
+  const [selectedWatchTab, setSelectedWatchTab] = useState('');
+  const activeWatchTab =
+    watchTabs.find((tab) => tab.id === selectedWatchTab) || watchTabs[0] || null;
+  const activeProviders = activeWatchTab ? activeWatchTab.providers : [];
+  const showWatchTabs = watchTabs.length > 1;
 
-  const hasOverflowLogos = providers.length > MAX_COLLAPSED_LOGOS;
-  const visibleProviders =
-    showAllLogos || !hasOverflowLogos
-      ? providers
-      : providers.slice(0, MAX_COLLAPSED_LOGOS - 1);
-  const remainingCount = hasOverflowLogos
-    ? providers.length - (MAX_COLLAPSED_LOGOS - 1)
-    : 0;
+  // Key Crew (Writer, Music, Cinematography), omitting missing roles
+  const keyCrewItems = useMemo(() => formatKeyCrew(keyCrew), [keyCrew]);
+
+  // Measure card height on desktop so Key Crew only shows when vertical room remains
+  const infoCardRef = useRef(null);
+  const [cardSize, setCardSize] = useState({ height: 0, width: 0 });
+  const [isStackedLayout, setIsStackedLayout] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(max-width: 900px)');
+    const syncStacked = () => setIsStackedLayout(mq.matches);
+    syncStacked();
+    mq.addEventListener?.('change', syncStacked);
+    return () => mq.removeEventListener?.('change', syncStacked);
+  }, []);
+
+  useEffect(() => {
+    const el = infoCardRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      setCardSize({ height: rect.height, width: rect.width });
+    };
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasVideos]);
+
+  const minRoomForCrew =
+    activeProviders.length === 0 ? 330 : activeProviders.length === 1 ? 385 : 445;
+  const hasRoomForCrew =
+    !hasVideos || isStackedLayout || (cardSize.height > 0 && cardSize.height >= minRoomForCrew);
+  const showKeyCrew =
+    activeProviders.length <= 2 && keyCrewItems.length > 0 && hasRoomForCrew;
 
   const budgetAmount = parseCurrencyAmount(budget);
   const revenueAmount = parseCurrencyAmount(revenue);
@@ -175,68 +209,120 @@ export default function TrailersStreamingSection({
 
         {/* Right (or full-width if no videos): Streaming On & Box Office Card */}
         <div className="ts-info-slot">
-          <aside className="director-card ts-info-card">
-          <div className="ts-providers-section">
-            <span className="director-subsection-label">Streaming On</span>
+          <aside ref={infoCardRef} className="director-card ts-info-card">
+            <div className="ts-providers-section">
+              <div className="ts-card-top">
+                <span className="director-subsection-label">Streaming On</span>
 
-            {providers.length > 0 ? (
-              <div className={`ts-logo-scroll ${showAllLogos ? 'is-expanded' : ''}`}>
-                <div className="ts-logo-grid">
-                  {visibleProviders.map((prov) => (
-                    <a
-                      key={prov.key}
-                      href={prov.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ts-logo-tile"
-                      aria-label={`Watch ${movieTitle} on ${prov.name}`}
-                      title={prov.name}
-                      data-tooltip={prov.name}
-                    >
-                      <img
-                        src={prov.logo}
-                        alt={prov.name}
-                        className="ts-logo-img"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </a>
-                  ))}
-
-                  {hasOverflowLogos && !showAllLogos && (
-                    <button
-                      type="button"
-                      className="ts-logo-tile ts-more-tile"
-                      onClick={() => setShowAllLogos(true)}
-                      aria-label={`Show ${remainingCount} more streaming platforms`}
-                      title={`Show ${remainingCount} more`}
-                    >
-                      <span>+{remainingCount}</span>
-                    </button>
-                  )}
-
-                  {hasOverflowLogos && showAllLogos && (
-                    <button
-                      type="button"
-                      className="ts-logo-tile ts-more-tile is-collapse"
-                      onClick={() => setShowAllLogos(false)}
-                      aria-label="Show fewer streaming platforms"
-                      title="Show less"
-                    >
-                      <ChevronUp size={18} strokeWidth={2.3} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
+                {showWatchTabs && (
+                  <div
+                    className="gallery-tabs ts-watch-tabs"
+                    role="tablist"
+                    aria-label="Availability options"
+                  >
+                    {watchTabs.map((tab) => {
+                      const isActive = tab.id === activeWatchTab?.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          className={`gallery-tab-btn ts-watch-tab-btn ${isActive ? 'is-active' : ''}`}
+                          onClick={() => setSelectedWatchTab(tab.id)}
+                        >
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            ) : (
+
+              {activeProviders.length > 0 ? (
+                <div className="ts-provider-scroll">
+                  <div className="ts-provider-list">
+                    {activeProviders.map((prov) => {
+                      const rowContent = (
+                        <>
+                          <img
+                            src={prov.logo}
+                            alt={prov.name}
+                            className="ts-row-logo"
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          <div className="ts-row-text">
+                            <span className="ts-row-name">{prov.name}</span>
+                            <span className="ts-row-badge">{activeWatchTab.badgeLabel}</span>
+                          </div>
+                          {prov.url && (
+                            <ArrowUpRight
+                              size={16}
+                              strokeWidth={2}
+                              className="ts-row-arrow"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </>
+                      );
+
+                      if (prov.url) {
+                        return (
+                          <a
+                            key={`${activeWatchTab.id}-${prov.key}`}
+                            href={prov.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ts-provider-row"
+                            aria-label={`${prov.name} (${activeWatchTab.badgeLabel}) — open JustWatch link`}
+                          >
+                            {rowContent}
+                          </a>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={`${activeWatchTab.id}-${prov.key}`}
+                          className="ts-provider-row is-static"
+                        >
+                          {rowContent}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <p
+                  className="ts-empty-text"
+                  style={subtitleColor ? { color: subtitleColor } : undefined}
+                >
+                  Not available to stream in India right now
+                </p>
+              )}
+
+              {showKeyCrew && (
+                <div className="ts-key-crew">
+                  <span className="director-subsection-label">Key Crew</span>
+                  <div className="ts-crew-list">
+                    {keyCrewItems.map((item) => (
+                      <div key={item.role} className="ts-crew-row">
+                        <span className="ts-crew-role">{item.role}</span>
+                        <span className="ts-crew-name" title={item.name}>{item.name}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <p
-                className="ts-empty-text"
+                className="ts-attribution"
                 style={subtitleColor ? { color: subtitleColor } : undefined}
               >
-                Check local streaming platforms
+                Availability in India · Data by JustWatch
               </p>
-            )}
-          </div>
+            </div>
 
           {hasMeta && (
             <div className="ts-meta-section">
