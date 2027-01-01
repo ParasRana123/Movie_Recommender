@@ -7292,15 +7292,15 @@ body.dark-mode .ts-player-shell {
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
-    gap: 14px;
-    padding: 20px 22px;
+    gap: 12px;
+    padding: 18px 22px;
     margin: 0;
     box-sizing: border-box;
     overflow: hidden;
+    text-align: left;
 }
 
 .ts-providers-section {
-    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -7329,10 +7329,11 @@ body.dark-mode .ts-player-shell {
     line-height: 1.25;
 }
 
-/* Only the platform list scrolls inside the fixed-height card */
+/* Only the platform list shrinks and scrolls (~2.5 rows visible so scrolling is obvious) */
 .ts-provider-scroll {
     flex: 0 1 auto;
     min-height: 0;
+    max-height: 142px;
     overflow-y: auto;
     overflow-x: hidden;
     padding-right: 4px;
@@ -7424,6 +7425,7 @@ body.dark-mode .ts-row-logo {
     line-height: 1.25;
     color: #141418;
     width: 100%;
+    text-align: left;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -7466,24 +7468,15 @@ a.ts-provider-row:focus-visible .ts-row-arrow {
     flex-shrink: 0;
 }
 
-/* Key Crew (below JustWatch line with divider; 36px circular photo + role below) */
+/* Key Crew (below JustWatch line with divider; 3 equal columns in one row) */
 .ts-key-crew {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 12px;
+    gap: 10px;
+    padding-top: 10px;
     margin-top: 2px;
     border-top: 1px solid rgba(15, 23, 42, 0.08);
     flex-shrink: 0;
-}
-
-.ts-key-crew.is-measuring {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    visibility: hidden;
-    pointer-events: none;
 }
 
 [data-theme="dark"] .ts-key-crew,
@@ -7492,22 +7485,25 @@ body.dark-mode .ts-key-crew {
 }
 
 .ts-crew-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
 }
 
 .ts-crew-row {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
+    text-align: center;
+    gap: 6px;
     min-width: 0;
     cursor: default;
 }
 
 .ts-crew-avatar {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     overflow: hidden;
     flex-shrink: 0;
@@ -7533,7 +7529,7 @@ body.dark-mode .ts-crew-avatar {
 }
 
 .ts-crew-initials {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.03em;
     color: #3f3f46;
@@ -7547,29 +7543,24 @@ body.dark-mode .ts-crew-initials {
 .ts-crew-meta {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 2px;
     min-width: 0;
-    flex: 1 1 auto;
-}
-
-.ts-crew-name-line {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
     width: 100%;
-    min-width: 0;
 }
 
 .ts-crew-name {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
     line-height: 1.25;
     color: #18181b;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
+    text-align: center;
+    word-break: break-word;
+    width: 100%;
 }
 
 [data-theme="dark"] .ts-crew-name,
@@ -7578,11 +7569,9 @@ body.dark-mode .ts-crew-name {
 }
 
 .ts-crew-extra {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
-    line-height: 1.2;
     color: #71717a;
-    flex-shrink: 0;
     font-variant-numeric: tabular-nums;
 }
 
@@ -7592,8 +7581,13 @@ body.dark-mode .ts-crew-extra {
 }
 
 .ts-crew-role {
-    font-size: 10px;
+    font-size: 8.5px;
     line-height: 1.15;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
 }
 
 .ts-attribution {
@@ -7610,9 +7604,9 @@ body.dark-mode .ts-crew-extra {
 .ts-meta-section {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     margin-top: auto;
-    padding-top: 14px;
+    padding-top: 12px;
     border-top: 1px solid rgba(15, 23, 42, 0.08);
     flex-shrink: 0;
 }
