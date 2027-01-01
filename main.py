@@ -437,6 +437,28 @@ def fetch_movie_full_data(movie_title_or_id):
             for p in providers_data if p.get("provider_name") and p.get("logo_path")
         ]
 
+        # Watch Providers strictly for India (flatrate, rent, buy) using TMDB's single country link
+        in_watch = watch_results.get("IN", {}) or {}
+        in_watch_link = str(in_watch.get("link") or "").strip()
+
+        def serialize_in_providers(raw_list):
+            return [
+                {
+                    "provider_name": p["provider_name"],
+                    "logo_path": f"https://image.tmdb.org/t/p/w200{p['logo_path']}",
+                    "watch_url": in_watch_link
+                }
+                for p in (raw_list or [])
+                if p.get("provider_name") and p.get("logo_path")
+            ]
+
+        watch_providers_in = {
+            "link": in_watch_link,
+            "flatrate": serialize_in_providers(in_watch.get("flatrate")),
+            "rent": serialize_in_providers(in_watch.get("rent")),
+            "buy": serialize_in_providers(in_watch.get("buy"))
+        }
+
         # Director
         director = next((crew for crew in movie_data.get("credits", {}).get("crew", []) if crew.get("job") == "Director"), {})
         director_name = director.get("name", "Unknown")
@@ -595,6 +617,7 @@ def fetch_movie_full_data(movie_title_or_id):
             'trailer': trailer,
             'teaser': teaser,
             'streaming_availability': streaming_availability,
+            'watch_providers_in': watch_providers_in,
             'budget': budget,
             'revenue': revenue,
             'original_language': original_language,
