@@ -7137,6 +7137,46 @@ body.light-mode .inline-preview-expanded {
 @media (max-width: 768px) {
     .movie-content.recommended-content-scroll {
         overflow-x: auto !important;
+        overflow-y: visible !important;
+        align-items: stretch;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    .movie-content.recommended-content-scroll::-webkit-scrollbar {
+        display: none;
+    }
+
+    .movie-content.recommended-content-scroll > .inline-preview-slot {
+        display: flex;
+    }
+
+    .movie-content.recommended-content-scroll > .inline-preview-slot > .inline-preview-base {
+        display: flex;
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .movie-content.recommended-content-scroll {
+        gap: 12px !important;
+    }
+
+    .movie-content.recommended-content-scroll > .inline-preview-slot,
+    .movie-content.recommended-content-scroll > .recommended-card-item {
+        flex: 0 0 144px !important;
+        width: 144px !important;
+        min-width: 144px !important;
+        max-width: 144px !important;
+    }
+
+    .recommended-card-item .franchise-card-title {
+        font-size: 12.5px;
+    }
+
+    .recommended-card-item .franchise-card-body {
+        padding: 9px 10px 10px 10px;
     }
 }
 
