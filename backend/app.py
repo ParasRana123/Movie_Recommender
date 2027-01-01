@@ -357,9 +357,10 @@ def fetch_movie_full_data(movie_title_or_id):
             seen_ids = set()
             matched = []
             for target_job in job_priority:
+                target_lower = target_job.lower()
                 for member in crew_list:
-                    job = str(member.get("job") or "").strip()
-                    if job != target_job:
+                    job = str(member.get("job") or "").strip().lower()
+                    if job != target_lower:
                         continue
                     name = str(member.get("name") or "").strip()
                     if not name:
