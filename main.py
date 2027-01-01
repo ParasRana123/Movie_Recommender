@@ -459,8 +459,49 @@ def fetch_movie_full_data(movie_title_or_id):
             "buy": serialize_in_providers(in_watch.get("buy"))
         }
 
+        # Key Crew (Writer, Music, Cinematography) from movie credits
+        credits_crew = movie_data.get("credits", {}).get("crew", []) or []
+
+        def extract_crew_role(crew_list, job_priority):
+            seen_ids = set()
+            matched = []
+            for target_job in job_priority:
+                for member in crew_list:
+                    job = str(member.get("job") or "").strip()
+                    if job != target_job:
+                        continue
+                    name = str(member.get("name") or "").strip()
+                    if not name:
+                        continue
+                    dedupe_key = member.get("id") or name.lower()
+                    if dedupe_key in seen_ids:
+                        continue
+                    seen_ids.add(dedupe_key)
+                    matched.append(member)
+            if not matched:
+                return None
+            lead = matched[0]
+            profile_path = str(lead.get("profile_path") or "").strip()
+            return {
+                "id": lead.get("id"),
+                "name": str(lead.get("name") or "").strip(),
+                "profile_path": (
+                    f"https://image.tmdb.org/t/p/w185{profile_path}"
+                    if profile_path
+                    else ""
+                ),
+                "extra_count": max(0, len(matched) - 1),
+                "all_names": [str(m.get("name") or "").strip() for m in matched]
+            }
+
+        key_crew = {
+            "writer": extract_crew_role(credits_crew, ("Screenplay", "Writer", "Story")),
+            "music": extract_crew_role(credits_crew, ("Original Music Composer", "Music", "Composer")),
+            "cinematography": extract_crew_role(credits_crew, ("Director of Photography", "Cinematography"))
+        }
+
         # Director
-        director = next((crew for crew in movie_data.get("credits", {}).get("crew", []) if crew.get("job") == "Director"), {})
+        director = next((crew for crew in credits_crew if crew.get("job") == "Director"), {})
         director_name = director.get("name", "Unknown")
         director_id = director.get("id")
         director_image = (
@@ -618,6 +659,7 @@ def fetch_movie_full_data(movie_title_or_id):
             'teaser': teaser,
             'streaming_availability': streaming_availability,
             'watch_providers_in': watch_providers_in,
+            'key_crew': key_crew,
             'budget': budget,
             'revenue': revenue,
             'original_language': original_language,
