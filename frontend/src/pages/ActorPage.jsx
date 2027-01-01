@@ -8,6 +8,7 @@ import ActorAboutSection from '../components/ActorAboutSection';
 import ActorPhotoGallery from '../components/ActorPhotoGallery';
 import ActorCareerTimeline from '../components/ActorCareerTimeline';
 import ActorFrequentCostars from '../components/ActorFrequentCostars';
+import ActorConnection from '../components/ActorConnection';
 import { fetchActorDetails, fetchMovieImages } from '../api/movieApi';
 import { useTheme } from '../context/ThemeContext';
 import {
@@ -226,7 +227,7 @@ export default function ActorPage() {
             actorName={actorData.name}
           />
 
-          {/* 5. Frequent Co-stars (between Career Timeline and Known For) */}
+          {/* 5. Frequent Co-stars (between Career Timeline and Actor Connection) */}
           {resolvedActorId && (
             <ActorFrequentCostars
               key={`actor-costars-${resolvedActorId}`}
@@ -235,7 +236,17 @@ export default function ActorPage() {
             />
           )}
 
-          {/* 6. Known For Filmography */}
+          {/* 6. Actor Connection (just above Known For) */}
+          {resolvedActorId && (
+            <ActorConnection
+              key={`actor-connection-${resolvedActorId}`}
+              actorId={resolvedActorId}
+              actorName={actorData.name}
+              actorProfile={actorData.profile || ''}
+            />
+          )}
+
+          {/* 7. Known For Filmography */}
           {sortedMovies.length > 0 && (
             <section
               className="section-container actor-known-for-section"
