@@ -174,13 +174,58 @@ export function buildIndiaWatchTabs(watchProvidersIn, legacyFallback = []) {
 
 /**
  * Extracts visible Key Crew rows (Writer, Music, Cinematography), omitting missing roles.
+ * Supports structured TMDB role objects ({ name, profile_path, extra_count, all_names })
+ * as well as legacy comma-separated strings.
  */
 export function formatKeyCrew(keyCrew) {
   if (!keyCrew || typeof keyCrew !== 'object') return [];
-  const candidates = [
-    { role: 'Writer', name: String(keyCrew.writer || '').trim() },
-    { role: 'Music', name: String(keyCrew.music || '').trim() },
-    { role: 'Cinematography', name: String(keyCrew.cinematography || '').trim() }
-  ];
-  return candidates.filter((item) => Boolean(item.name));
+
+  const normalizeEntry = (roleLabel, raw) => {
+    if (!raw) return null;
+
+    if (typeof raw === 'object') {
+      const name = String(raw.name || '').trim();
+      if (!name) return null;
+      const profilePath = String(raw.profile_path || '').trim();
+      const profileUrl = profilePath
+        ? (profilePath.startsWith('http')
+          ? profilePath
+          : `https://image.tmdb.org/t/p/w185${profilePath}`)
+        : '';
+      const allNames = Array.isArray(raw.all_names)
+        ? raw.all_names.map((n) => String(n || '').trim()).filter(Boolean)
+        : [name];
+      const extraCount = Number.isFinite(Number(raw.extra_count))
+        ? Math.max(0, Number(raw.extra_count))
+        : Math.max(0, allNames.length - 1);
+
+      return {
+        role: roleLabel,
+        name,
+        profileUrl,
+        extraCount,
+        titleText: allNames.join(', ')
+      };
+    }
+
+    const parts = String(raw)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return null;
+
+    return {
+      role: roleLabel,
+      name: parts[0],
+      profileUrl: '',
+      extraCount: Math.max(0, parts.length - 1),
+      titleText: parts.join(', ')
+    };
+  };
+
+  return [
+    normalizeEntry('Writer', keyCrew.writer),
+    normalizeEntry('Music', keyCrew.music),
+    normalizeEntry('Cinematography', keyCrew.cinematography)
+  ].filter(Boolean);
 }
