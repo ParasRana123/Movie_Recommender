@@ -2,6 +2,33 @@ const API_BASE = import.meta.env.VITE_API_URL
   ? `${import.meta.env.VITE_API_URL.replace(/\/$/, '')}/api` 
   : '/api';
 
+const RETRYABLE_STATUS_CODES = new Set([502, 503, 504]);
+
+/**
+ * Retries once after a short delay on transient network / Render cold-start errors.
+ * Never retries 4xx responses or aborted requests.
+ */
+async function fetchWithRetry(url, options = {}, { retries = 1, delayMs = 1200 } = {}) {
+  let attempt = 0;
+  while (true) {
+    try {
+      const res = await fetch(url, options);
+      if (RETRYABLE_STATUS_CODES.has(res.status) && attempt < retries) {
+        attempt += 1;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (err?.name === 'AbortError' || attempt >= retries) {
+        throw err;
+      }
+      attempt += 1;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 // In-memory cache & in-flight deduplication for movie images
 const MOVIE_IMAGES_CACHE = new Map();
 const MOVIE_IMAGES_INFLIGHT = new Map();
@@ -278,7 +305,7 @@ export async function fetchMovieHoverPreview({ movieId = null, title = '' } = {}
  */
 export async function fetchSuggestions() {
   try {
-    const res = await fetch(`${API_BASE}/suggestions`);
+    const res = await fetchWithRetry(`${API_BASE}/suggestions`);
     if (!res.ok) throw new Error('Failed to fetch suggestions');
     return await res.json();
   } catch (err) {
@@ -292,7 +319,7 @@ export async function fetchSuggestions() {
  */
 export async function fetchRecommendations(title) {
   try {
-    const res = await fetch(`${API_BASE}/recommend`, {
+    const res = await fetchWithRetry(`${API_BASE}/recommend`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, name: title })
@@ -313,7 +340,7 @@ export async function fetchRecommendations(title) {
  */
 export async function fetchMovieDetails(title) {
   try {
-    const res = await fetch(`${API_BASE}/movie/${encodeURIComponent(title)}`);
+    const res = await fetchWithRetry(`${API_BASE}/movie/${encodeURIComponent(title)}`);
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
       throw new Error(errorData.error || 'Movie details not found');
@@ -550,7 +577,7 @@ export async function fetchGenreMovies(genreName) {
  */
 export async function fetchTrendingMovies() {
   try {
-    const res = await fetch(`${API_BASE}/trending`);
+    const res = await fetchWithRetry(`${API_BASE}/trending`);
     if (!res.ok) throw new Error('Failed to fetch trending movies');
     return await res.json();
   } catch (err) {
@@ -564,7 +591,7 @@ export async function fetchTrendingMovies() {
  */
 export async function fetchUpcomingMovies() {
   try {
-    const res = await fetch(`${API_BASE}/upcoming`);
+    const res = await fetchWithRetry(`${API_BASE}/upcoming`);
     if (!res.ok) throw new Error('Failed to fetch upcoming movies');
     return await res.json();
   } catch (err) {
@@ -592,7 +619,7 @@ export async function fetchTopMovies() {
  */
 export async function fetchTrendingPeople() {
   try {
-    const res = await fetch(`${API_BASE}/trending-people`);
+    const res = await fetchWithRetry(`${API_BASE}/trending-people`);
     if (!res.ok) throw new Error('Failed to fetch trending people');
     return await res.json();
   } catch (err) {
