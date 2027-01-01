@@ -7291,15 +7291,16 @@ body.dark-mode .ts-player-shell {
 .ts-info-card {
     flex-direction: column;
     align-items: stretch;
-    justify-content: space-between;
-    gap: 18px;
-    padding: 22px 24px;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 20px 22px;
     margin: 0;
     box-sizing: border-box;
     overflow: hidden;
 }
 
 .ts-providers-section {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -7465,15 +7466,24 @@ a.ts-provider-row:focus-visible .ts-row-arrow {
     flex-shrink: 0;
 }
 
-/* Key Crew (shown below <=2 platforms when vertical room remains) */
+/* Key Crew (below JustWatch line with divider; 36px circular photo + role below) */
 .ts-key-crew {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 10px;
-    margin-top: 4px;
+    padding-top: 12px;
+    margin-top: 2px;
     border-top: 1px solid rgba(15, 23, 42, 0.08);
     flex-shrink: 0;
+}
+
+.ts-key-crew.is-measuring {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    visibility: hidden;
+    pointer-events: none;
 }
 
 [data-theme="dark"] .ts-key-crew,
@@ -7484,35 +7494,78 @@ body.dark-mode .ts-key-crew {
 .ts-crew-list {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 8px;
 }
 
 .ts-crew-row {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: 10px;
-    font-size: 12.5px;
-    line-height: 1.3;
+    min-width: 0;
+    cursor: default;
+}
+
+.ts-crew-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.08);
+    border: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+[data-theme="dark"] .ts-crew-avatar,
+body.dark-mode .ts-crew-avatar {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.ts-crew-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    display: block;
+}
+
+.ts-crew-initials {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #3f3f46;
+}
+
+[data-theme="dark"] .ts-crew-initials,
+body.dark-mode .ts-crew-initials {
+    color: #d4d4d8;
+}
+
+.ts-crew-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.ts-crew-name-line {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    width: 100%;
     min-width: 0;
 }
 
-.ts-crew-role {
-    font-size: 11px;
-    font-weight: 600;
-    color: #71717a;
-    flex-shrink: 0;
-}
-
-[data-theme="dark"] .ts-crew-role,
-body.dark-mode .ts-crew-role {
-    color: #a1a1aa;
-}
-
 .ts-crew-name {
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
     color: #18181b;
-    text-align: right;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -7521,12 +7574,31 @@ body.dark-mode .ts-crew-role {
 
 [data-theme="dark"] .ts-crew-name,
 body.dark-mode .ts-crew-name {
-    color: #e4e4e7;
+    color: #f4f4f5;
+}
+
+.ts-crew-extra {
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #71717a;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .ts-crew-extra,
+body.dark-mode .ts-crew-extra {
+    color: #a1a1aa;
+}
+
+.ts-crew-role {
+    font-size: 10px;
+    line-height: 1.15;
 }
 
 .ts-attribution {
-    margin: auto 0 0 0;
-    padding-top: 4px;
+    margin: 0;
+    padding-top: 2px;
     font-size: 11px;
     font-weight: 500;
     line-height: 1.3;
@@ -7539,7 +7611,8 @@ body.dark-mode .ts-crew-name {
     display: flex;
     flex-direction: column;
     gap: 14px;
-    padding-top: 16px;
+    margin-top: auto;
+    padding-top: 14px;
     border-top: 1px solid rgba(15, 23, 42, 0.08);
     flex-shrink: 0;
 }
