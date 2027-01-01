@@ -922,12 +922,10 @@ body.dark-mode .genres-page-subtitle {
 .card-genre-overlay {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        to top,
-        rgba(8, 8, 12, 0.88) 0%,
-        rgba(8, 8, 12, 0.42) 45%,
-        rgba(8, 8, 12, 0.08) 100%
-    );
+    background: linear-gradient(to top,
+            rgba(8, 8, 12, 0.88) 0%,
+            rgba(8, 8, 12, 0.42) 45%,
+            rgba(8, 8, 12, 0.08) 100%);
     pointer-events: none;
     transition: opacity 0.24s ease;
 }
@@ -996,22 +994,26 @@ body.dark-mode .genres-page-subtitle {
     .genres-page-container {
         padding: 28px 16px 0 16px;
     }
+
     .genres-card {
         grid-template-columns: 1fr;
         gap: 14px;
     }
+
     .card-genre .genres-name {
         font-size: 17px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .card-genre,
     .card-genre .card-img,
     .card-genre-overlay,
     .genres-explore-label {
         transition: none;
     }
+
     .card-genre:hover,
     .card-genre:focus-visible,
     .card-genre:hover .card-img,
@@ -6858,9 +6860,11 @@ body.dark-mode .story-credit {
         padding: 18px 18px;
         border-radius: 16px;
     }
+
     .story-source-title {
         font-size: 18px;
     }
+
     .story-description {
         font-size: 14px;
     }
@@ -6904,6 +6908,7 @@ body.dark-mode .story-credit {
         opacity: 0.72;
         transform: translate(-50%, -50%) scale(0.72);
     }
+
     to {
         opacity: 1;
         transform: translate(-50%, -50%) scale(1);
@@ -6915,6 +6920,7 @@ body.dark-mode .story-credit {
         opacity: 0.72;
         transform: translateY(-50%) scale(0.72);
     }
+
     to {
         opacity: 1;
         transform: translateY(-50%) scale(1);
@@ -6926,6 +6932,7 @@ body.dark-mode .story-credit {
         opacity: 0.72;
         transform: translateY(-50%) scale(0.72);
     }
+
     to {
         opacity: 1;
         transform: translateY(-50%) scale(1);
@@ -6936,6 +6943,7 @@ body.dark-mode .story-credit {
     from {
         transform: scale(1);
     }
+
     to {
         transform: scale(1.07);
     }
@@ -7035,12 +7043,10 @@ body.light-mode .inline-preview-expanded {
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: linear-gradient(
-        to top,
-        rgba(8, 8, 12, 0.9) 0%,
-        rgba(8, 8, 12, 0.38) 38%,
-        transparent 68%
-    );
+    background: linear-gradient(to top,
+            rgba(8, 8, 12, 0.9) 0%,
+            rgba(8, 8, 12, 0.38) 38%,
+            transparent 68%);
     pointer-events: none;
 }
 
@@ -7126,11 +7132,459 @@ body.light-mode .inline-preview-expanded {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
     .inline-preview-expanded,
     .inline-preview-still.is-zooming,
     .inline-preview-video-layer {
         animation: none;
         transition: none;
+    }
+}
+
+/* =========================================================
+   TRAILERS & STREAMING (LAZY PLAYER + 4x2 LOGO GRID CARD)
+   ========================================================= */
+
+.ts-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.ts-section-heading {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    line-height: 1.2;
+}
+
+.ts-layout {
+    display: grid;
+    gap: 24px;
+    width: 100%;
+    align-items: stretch;
+}
+
+.ts-layout.has-video {
+    grid-template-columns: minmax(0, 1.85fr) minmax(290px, 340px);
+}
+
+.ts-layout.no-video {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* Large 16:9 Lazy Player */
+.ts-player-shell {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #0b0b0f;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] .ts-player-shell,
+body.dark-mode .ts-player-shell {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.ts-player-iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+.ts-thumb-btn {
+    appearance: none;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: #0b0b0f;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ts-thumb-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.35s ease;
+}
+
+.ts-thumb-btn:hover .ts-thumb-img {
+    transform: scale(1.03);
+}
+
+.ts-thumb-scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(0, 0, 0, 0.28) 0%, rgba(0, 0, 0, 0.52) 100%);
+    transition: background-color 0.25s ease;
+}
+
+.ts-play-circle {
+    position: relative;
+    z-index: 1;
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 4px;
+    background: #e50914;
+    color: #ffffff;
+    box-shadow: 0 10px 28px rgba(229, 9, 20, 0.5);
+    transition: transform 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ts-thumb-btn:hover .ts-play-circle,
+.ts-thumb-btn:focus-visible .ts-play-circle {
+    transform: scale(1.08);
+    background: #f40612;
+    box-shadow: 0 14px 34px rgba(229, 9, 20, 0.65);
+}
+
+.ts-thumb-btn:focus-visible {
+    outline: 2px solid #e50914;
+    outline-offset: -2px;
+}
+
+/* Right Streaming Card (exact top & bottom alignment with player on desktop) */
+.ts-info-slot {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+}
+
+.ts-layout.has-video .ts-info-card {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.ts-layout.no-video .ts-info-card {
+    position: relative;
+    width: 100%;
+    height: auto;
+}
+
+.ts-info-card {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 22px 24px;
+    margin: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.ts-providers-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Internal scroll container when expanded logo list exceeds card height */
+.ts-logo-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: visible;
+}
+
+.ts-logo-scroll.is-expanded {
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 6px 28px 2px;
+    scrollbar-width: thin;
+}
+
+.ts-logo-scroll.is-expanded::-webkit-scrollbar {
+    width: 5px;
+}
+
+.ts-logo-scroll.is-expanded::-webkit-scrollbar-thumb {
+    background: rgba(229, 9, 20, 0.4);
+    border-radius: 999px;
+}
+
+.ts-logo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 44px);
+    gap: 12px;
+    justify-content: flex-start;
+    align-items: center;
+}
+
+.ts-layout.no-video .ts-logo-grid {
+    grid-template-columns: repeat(auto-fill, 44px);
+}
+
+.ts-logo-tile {
+    position: relative;
+    appearance: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 11px;
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    background: rgba(15, 23, 42, 0.04);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+[data-theme="dark"] .ts-logo-tile,
+body.dark-mode .ts-logo-tile {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.ts-logo-tile:hover,
+.ts-logo-tile:focus-visible {
+    transform: translateY(-2px);
+    border-color: rgba(229, 9, 20, 0.65);
+    box-shadow: 0 6px 14px rgba(229, 9, 20, 0.25);
+    z-index: 5;
+}
+
+.ts-logo-tile:focus-visible {
+    outline: 2px solid #e50914;
+    outline-offset: 2px;
+}
+
+.ts-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 10px;
+    display: block;
+}
+
+/* CSS Tooltip on hover & focus (using data-tooltip attribute) */
+.ts-logo-tile[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 7px);
+    transform: translateX(-50%) translateY(4px);
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: #141418;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    z-index: 10;
+}
+
+.ts-logo-tile[data-tooltip]:hover::after,
+.ts-logo-tile[data-tooltip]:focus-visible::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+
+/* Keep edge column tooltips inside card bounds */
+.ts-logo-tile[data-tooltip]:nth-child(4n + 1)::after {
+    left: 0;
+    transform: translateY(4px);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(4n + 1):hover::after,
+.ts-logo-tile[data-tooltip]:nth-child(4n + 1):focus-visible::after {
+    transform: translateY(0);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(4n)::after {
+    left: auto;
+    right: 0;
+    transform: translateY(4px);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(4n):hover::after,
+.ts-logo-tile[data-tooltip]:nth-child(4n):focus-visible::after {
+    transform: translateY(0);
+}
+
+/* Avoid clipping row-1 tooltips when container hugs card top */
+.ts-logo-tile[data-tooltip]:nth-child(-n + 4)::after {
+    bottom: auto;
+    top: calc(100% + 7px);
+    transform: translateX(-50%) translateY(-4px);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(-n + 4):hover::after,
+.ts-logo-tile[data-tooltip]:nth-child(-n + 4):focus-visible::after {
+    transform: translateX(-50%) translateY(0);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(1)::after {
+    left: 0;
+    transform: translateY(-4px);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(4)::after {
+    left: auto;
+    right: 0;
+    transform: translateY(-4px);
+}
+
+.ts-logo-tile[data-tooltip]:nth-child(1):hover::after,
+.ts-logo-tile[data-tooltip]:nth-child(1):focus-visible::after,
+.ts-logo-tile[data-tooltip]:nth-child(4):hover::after,
+.ts-logo-tile[data-tooltip]:nth-child(4):focus-visible::after {
+    transform: translateY(0);
+}
+
+.ts-more-tile {
+    font-size: 13px;
+    font-weight: 700;
+    color: #18181b;
+    background: rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="dark"] .ts-more-tile,
+body.dark-mode .ts-more-tile {
+    color: #f4f4f5;
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.ts-empty-text {
+    margin: 0;
+    font-size: 13.5px;
+    color: #71717a;
+}
+
+/* Budget, Revenue & Language Footer inside Card */
+.ts-meta-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    flex-shrink: 0;
+}
+
+[data-theme="dark"] .ts-meta-section,
+body.dark-mode .ts-meta-section {
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.ts-finance-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+}
+
+.ts-meta-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+}
+
+.ts-meta-value {
+    font-size: 16px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: #141418;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .ts-meta-value,
+body.dark-mode .ts-meta-value {
+    color: #f8f8fa;
+}
+
+.ts-revenue-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ts-roi-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #15803d;
+    background: #ecfdf5;
+    border: 1px solid rgba(22, 163, 74, 0.22);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+[data-theme="dark"] .ts-roi-tag,
+body.dark-mode .ts-roi-tag {
+    color: #4ade80;
+    background: rgba(34, 197, 94, 0.14);
+    border-color: rgba(34, 197, 94, 0.3);
+}
+
+/* Mobile & Tablet: stack player above card */
+@media (max-width: 900px) {
+    .ts-layout.has-video {
+        grid-template-columns: 1fr;
+        gap: 18px;
+    }
+    .ts-layout.has-video .ts-info-card {
+        position: relative;
+        inset: auto;
+        height: auto;
+    }
+    .ts-logo-scroll.is-expanded {
+        max-height: 220px;
+    }
+    .ts-info-card {
+        padding: 18px 20px;
+    }
+}
+
+@media (max-width: 520px) {
+    .ts-section-heading {
+        font-size: 22px;
+    }
+    .ts-play-circle {
+        width: 56px;
+        height: 56px;
+    }
+    .ts-logo-grid {
+        gap: 10px;
     }
 }
 
@@ -7389,8 +7843,13 @@ body.dark-mode .costar-shared-count {
 
 /* Loading Skeletons */
 @keyframes costar-shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
 }
 
 .costars-skeleton-item {
@@ -7442,12 +7901,14 @@ body.dark-mode .costars-skeleton-line {
     .costars-section {
         padding: 0 16px;
     }
+
     .costar-card-item,
     .costars-skeleton-item {
         flex: 0 0 132px !important;
         width: 132px !important;
         max-width: 132px !important;
     }
+
     .costar-avatar-wrap,
     .costars-skeleton-circle {
         width: 118px !important;
@@ -7707,30 +8168,36 @@ body.dark-mode .actor-movie-character {
     .actor-hero-inner {
         gap: 28px;
     }
+
     .actor-hero-portrait {
         flex: 0 0 164px;
         width: 164px;
         height: 205px;
     }
+
     .actor-about-grid {
         grid-template-columns: 1fr;
         gap: 22px;
     }
+
     .actor-facts-col {
         padding-left: 0;
         padding-top: 18px;
         border-left: none;
         border-top: 1px solid rgba(15, 23, 42, 0.08);
     }
+
     [data-theme="dark"] .actor-facts-col,
     body.dark-mode .actor-facts-col {
         border-top-color: rgba(255, 255, 255, 0.08);
     }
+
     .actor-facts-list {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 14px 18px;
     }
+
     .actor-movies-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 14px;
@@ -7741,17 +8208,20 @@ body.dark-mode .actor-movie-character {
     .actor-hero {
         min-height: 0;
     }
+
     .actor-hero-inner {
         flex-direction: row !important;
         align-items: center !important;
         padding: 36px 20px 44px 20px !important;
         gap: 22px;
     }
+
     .actor-hero-portrait {
         flex: 0 0 150px;
         width: 150px;
         height: 188px;
     }
+
     .actor-hero-details {
         text-align: left;
     }
@@ -7764,42 +8234,53 @@ body.dark-mode .actor-movie-character {
         padding: 28px 16px 40px 16px !important;
         gap: 20px;
     }
+
     .actor-hero-portrait {
         flex: 0 0 auto;
         width: 148px;
         height: 185px;
     }
+
     .actor-hero-title {
         font-size: clamp(28px, 7.5vw, 38px);
     }
+
     .actor-hero-stats {
         width: 100%;
         gap: 8px;
     }
+
     .actor-stat-box {
         flex: 1 1 0;
         min-width: 0;
         padding: 9px 10px;
     }
+
     .actor-stat-value {
         font-size: 16.5px;
     }
+
     .actor-stat-label {
         font-size: 10px;
     }
+
     .actor-about-card {
         padding: 20px 18px;
     }
+
     .actor-known-for-section {
         padding: 0 16px;
     }
+
     .actor-sort-tabs {
         width: 100%;
     }
+
     .actor-movies-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
     }
+
     .actor-facts-list {
         grid-template-columns: 1fr;
     }
