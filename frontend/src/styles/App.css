@@ -1878,18 +1878,27 @@ body.light-mode .franchise-card:hover:not(.is-current) {
         flex-wrap: nowrap !important;
         overflow-x: auto !important;
         -webkit-overflow-scrolling: touch !important;
-        padding: 15px 12px !important;
-        gap: 16px !important;
+        padding: 12px 0 16px 0 !important;
+        gap: 14px !important;
         justify-content: flex-start !important;
-        scroll-snap-type: x mandatory;
+        scroll-snap-type: x proximity;
+    }
+
+    .movie-content.recommended-content-scroll > .inline-preview-slot,
+    .movie-content.recommended-content-scroll > .recommended-card-item {
+        flex: 0 0 156px !important;
+        width: 156px !important;
+        min-width: 156px !important;
+        max-width: 156px !important;
+        margin: 0 !important;
+        scroll-snap-align: start;
     }
 
     .recommended-card-item {
-        flex: 0 0 160px !important;
-        width: 160px !important;
+        width: 100% !important;
+        height: 100% !important;
         margin: 0 !important;
         border-radius: 14px !important;
-        scroll-snap-align: start;
     }
 
     .recommended-card-item img {
