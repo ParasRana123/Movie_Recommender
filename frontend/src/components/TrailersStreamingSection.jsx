@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ArrowUpRight, Play } from 'lucide-react';
 import KeyCrewRow from './KeyCrewRow';
 import {
@@ -56,83 +56,9 @@ export default function TrailersStreamingSection({
   const activeProviders = activeWatchTab ? activeWatchTab.providers : [];
   const showWatchTabs = watchTabs.length > 1;
 
-  // Key Crew (Writer, Music, Cinematography), omitting missing roles
+  // Key Crew (Writer, Music, Cinematography) — always shown whenever crew data exists
   const keyCrewItems = useMemo(() => formatKeyCrew(keyCrew), [keyCrew]);
-  const canConsiderCrew = activeProviders.length <= 2 && keyCrewItems.length > 0;
-
-  // Measure actual remaining card space on desktop so Key Crew shows whenever it fits
-  // without making the card taller than the 16:9 player.
-  const infoCardRef = useRef(null);
-  const providersSectionRef = useRef(null);
-  const cardTopRef = useRef(null);
-  const providersBodyRef = useRef(null);
-  const attributionRef = useRef(null);
-  const crewRef = useRef(null);
-  const metaSectionRef = useRef(null);
-
-  const [isStackedLayout, setIsStackedLayout] = useState(false);
-  const [crewFits, setCrewFits] = useState(true);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(max-width: 900px)');
-    const syncStacked = () => setIsStackedLayout(mq.matches);
-    syncStacked();
-    mq.addEventListener?.('change', syncStacked);
-    return () => mq.removeEventListener?.('change', syncStacked);
-  }, []);
-
-  const measureCrewFit = useCallback(() => {
-    if (!canConsiderCrew || !hasVideos || isStackedLayout) return;
-
-    const cardEl = infoCardRef.current;
-    const crewEl = crewRef.current;
-    if (!cardEl || !crewEl) return;
-
-    const cardStyle = window.getComputedStyle(cardEl);
-    const padTop = Number.parseFloat(cardStyle.paddingTop) || 0;
-    const padBottom = Number.parseFloat(cardStyle.paddingBottom) || 0;
-    const cardGap = Number.parseFloat(cardStyle.rowGap || cardStyle.gap) || 0;
-
-    const providersEl = providersSectionRef.current;
-    const providersStyle = providersEl ? window.getComputedStyle(providersEl) : null;
-    const providersGap = providersStyle
-      ? Number.parseFloat(providersStyle.rowGap || providersStyle.gap) || 0
-      : 0;
-
-    const topH = cardTopRef.current?.offsetHeight || 0;
-    const bodyH = providersBodyRef.current?.scrollHeight || 0;
-    const attrH = attributionRef.current?.offsetHeight || 0;
-    const crewStyle = window.getComputedStyle(crewEl);
-    const crewMarginTop = Number.parseFloat(crewStyle.marginTop) || 0;
-    const crewH = crewEl.offsetHeight + crewMarginTop;
-    const metaEl = metaSectionRef.current;
-    const metaH = metaEl ? metaEl.offsetHeight + cardGap : 0;
-
-    const available = cardEl.clientHeight - padTop - padBottom;
-    // 3 flex gaps inside .ts-providers-section (top -> body -> attribution -> crew)
-    const needed = topH + bodyH + attrH + crewH + providersGap * 3 + metaH;
-
-    setCrewFits(available >= needed + 2);
-  }, [canConsiderCrew, hasVideos, isStackedLayout]);
-
-  useEffect(() => {
-    const el = infoCardRef.current;
-    if (!el) return undefined;
-    const rafId = window.requestAnimationFrame(() => measureCrewFit());
-    if (typeof ResizeObserver === 'undefined') {
-      return () => window.cancelAnimationFrame(rafId);
-    }
-    const observer = new ResizeObserver(() => measureCrewFit());
-    observer.observe(el);
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      observer.disconnect();
-    };
-  }, [measureCrewFit, activeProviders.length, keyCrewItems.length, activeWatchTab?.id]);
-
-  const showKeyCrew = canConsiderCrew && (!hasVideos || isStackedLayout || crewFits);
-  const measureHiddenCrew = canConsiderCrew && hasVideos && !isStackedLayout && !crewFits;
+  const showKeyCrew = keyCrewItems.length > 0;
 
   const budgetAmount = parseCurrencyAmount(budget);
   const revenueAmount = parseCurrencyAmount(revenue);
@@ -251,9 +177,9 @@ export default function TrailersStreamingSection({
 
         {/* Right (or full-width if no videos): Streaming On & Box Office Card */}
         <div className="ts-info-slot">
-          <aside ref={infoCardRef} className="director-card ts-info-card">
-            <div ref={providersSectionRef} className="ts-providers-section">
-              <div ref={cardTopRef} className="ts-card-top">
+          <aside className="director-card ts-info-card">
+            <div className="ts-providers-section">
+              <div className="ts-card-top">
                 <span className="director-subsection-label">Streaming On</span>
 
                 {showWatchTabs && (
@@ -282,7 +208,7 @@ export default function TrailersStreamingSection({
               </div>
 
               {activeProviders.length > 0 ? (
-                <div ref={providersBodyRef} className="ts-provider-scroll">
+                <div className="ts-provider-scroll">
                   <div className="ts-provider-list">
                     {activeProviders.map((prov) => {
                       const rowContent = (
@@ -337,7 +263,6 @@ export default function TrailersStreamingSection({
                 </div>
               ) : (
                 <p
-                  ref={providersBodyRef}
                   className="ts-empty-text"
                   style={subtitleColor ? { color: subtitleColor } : undefined}
                 >
@@ -346,19 +271,14 @@ export default function TrailersStreamingSection({
               )}
 
               <p
-                ref={attributionRef}
                 className="ts-attribution"
                 style={subtitleColor ? { color: subtitleColor } : undefined}
               >
                 Availability in India · Data by JustWatch
               </p>
 
-              {(showKeyCrew || measureHiddenCrew) && (
-                <div
-                  ref={crewRef}
-                  className={`ts-key-crew ${measureHiddenCrew ? 'is-measuring' : ''}`}
-                  aria-hidden={measureHiddenCrew || undefined}
-                >
+              {showKeyCrew && (
+                <div className="ts-key-crew">
                   <span className="director-subsection-label">Key Crew</span>
                   <div className="ts-crew-list">
                     {keyCrewItems.map((item) => (
@@ -377,7 +297,7 @@ export default function TrailersStreamingSection({
             </div>
 
           {hasMeta && (
-            <div ref={metaSectionRef} className="ts-meta-section">
+            <div className="ts-meta-section">
               {(budgetText || revenueText) && (
                 <div className="ts-finance-row">
                   {budgetText && (
